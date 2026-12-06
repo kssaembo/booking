@@ -1,13 +1,21 @@
 {
   "name": "special-room-booking",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "node scripts/document-assets.mjs && node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test",
     "secret": "node scripts/secret.mjs"
+  },
+  "dependencies": {
+    "@tesseract.js-data/kor": "1.0.0",
+    "pdfjs-dist": "5.6.205",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   }
 }

@@ -1,3 +1,4 @@
+import './document-assets.mjs';
 import {cp, mkdir, readFile, writeFile} from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);

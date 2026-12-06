@@ -9,7 +9,7 @@ const base = fileURLToPath(new URL('../', import.meta.url));
 const demo = !process.argv.includes('--live');
 const port = Number(process.env.PORT ?? 4173);
 const gateway = demo ? createGateway(demoConfig, await demoTransport(join(base, '.demo-data.json')), {demo, secure: false}) : createGateway(process.env, callGas, {secure: false});
-const types = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml'};
+const types = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml'};
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
@@ -24,7 +24,8 @@ createServer(async (req, res) => {
     }
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405).end(); return; }
     const shared = url.pathname.startsWith('/shared/');
-    const folder = resolve(base, shared ? 'shared' : 'public');
+    const vendor = url.pathname.startsWith('/vendor/');
+    const folder = resolve(base, shared ? 'shared' : vendor ? 'dist' : 'public');
     const name = decodeURIComponent(shared ? url.pathname.slice(8) : url.pathname.slice(1)) || 'index.html';
     const file = resolve(folder, name);
     if (!file.startsWith(folder + sep) || (shared && !['model.mjs', 'recurrence.mjs'].includes(name))) { res.writeHead(404).end(); return; }

@@ -60,7 +60,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     const draft = current.draft ??= newDraft();
     const options = draft.options;
     const preview = draft.preview;
-    const modes = {direct: '웹 표 입력', paste: '표 붙여넣기', file: '엑셀·CSV 파일', weekly: '주간 시간표 붙여넣기'};
+    const modes = {direct: '웹 표 입력', paste: '표 붙여넣기', file: '엑셀·CSV 파일', docs: '학교 문서 가져오기', weekly: '주간 시간표 붙여넣기'};
     const optional = (key, label, type = 'text') => input(key, label, options[key], type);
     return `<section class="admin-card import-card">
       <div class="section-heading"><h2>${draft.batchId ? '일괄 예약 수정' : '새 일괄 예약'}</h2><div class="button-row">${button('admin-template', 'CSV 양식', {attrs: targeted('csv')})}${button('admin-template', 'XLSX 양식', {attrs: targeted('xlsx')})}${draft.batchId ? button('admin-importReset', '새 작업') : ''}</div></div>
@@ -69,12 +69,31 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       <details class="exclusions"><summary>예약 유형별 제외일</summary>${Object.entries(kinds).map(([kind, label]) => `<div class="exclusion-line"><strong>${esc(label)}</strong>${Object.entries(exclusionNames).map(([key, value]) => `<label class="toggle"><input type="checkbox" name="exclude" data-kind="${kind}" value="${key}" ${checked(options.exclusions?.[kind]?.includes(key))} ${key === 'restricted' ? 'disabled' : ''}> ${esc(value)}</label>`).join('')}</div>`).join('')}</details>
       <div class="button-row import-modes">${Object.entries(modes).map(([key, label]) => button('admin-importMode', label, {attrs: targeted(key), className: draft.mode === key ? 'soft-selected' : ''})).join('')}</div>
       ${draft.mode === 'paste' ? `<form id="paste-form" class="stack"><label class="field"><span>표 복사·붙여넣기</span><textarea rows="4" name="paste" required placeholder="엑셀이나 Google 스프레드시트의 표를 붙여넣으세요."></textarea></label><p class="note">한글에서 표가 붙여넣어지지 않으면 엑셀을 거쳐 다시 복사해 주세요.</p>${formError}<div class="button-row">${submit('표 불러오기')}</div></form>` : ''}
+      ${draft.mode === 'docs' ? documentsMarkup(draft) : ''}
+      ${documentReportMarkup(draft.documentReport)}
       ${draft.mode === 'file' ? '<label class="field file-upload"><span>XLSX 또는 CSV 파일</span><input id="import-file" type="file" accept=".csv,.xlsx"></label>' : ''}
       ${draft.mode === 'weekly' ? `<form id="weekly-form" class="stack"><div class="form-grid">${select('room', '특별실', activeOpts(current.data.rooms, 'name'), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, 'fixed')).join(''))}${select('group', '기본 사용 주체', activeOpts(current.data.groups, 'label'), 'required')}</div><label class="field"><span>교시 × 월요일~금요일</span><textarea rows="5" name="paste" required placeholder="교시&#9;월&#9;화&#9;수&#9;목&#9;금"></textarea></label><p class="note">첫 열에 교시를 두고 월~금 순으로 붙여넣으세요. 각 셀에 수업명 또는 ‘사용 주체 | 수업명’을 입력할 수 있습니다.</p>${formError}<div class="button-row">${submit('개별 예약 행으로 변환')}</div></form>` : ''}
       <div class="table-wrap"><table class="data-table import-table"><thead><tr><th>행</th>${importHeaders.map(label => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody>${draft.rows.map(rowMarkup).join('')}</tbody></table></div>
       <div class="button-row">${button('admin-importAdd', '행 추가', {glyph: 'plus'})}${button('admin-preview', '검증·미리보기', {glyph: 'search', className: 'primary', attrs: current.busy ? 'disabled' : ''})}</div>
       <div aria-live="polite">${current.busy ? '<p class="note" role="status">서버에서 예약을 확인하고 있습니다.</p>' : ''}${preview ? previewMarkup(preview) : ''}</div></section>
       <section class="admin-card"><h2>일괄 등록 이력</h2>${batchTable(current.data.batches)}</section>`;
+  }
+  function documentsMarkup(draft) {
+    const doc=draft.document ?? {};
+    const typeList={fixed:'교과전담 및 특별실 운영계획',after:'방과후학교 시간표',event:'학교 일정 PDF'};
+    const type=doc.type ?? 'fixed';
+    const terms=current.data.settings.terms.filter(item=>item.kind==='term');
+    return `<form id="booking-doc-form" class="stack" data-document-type="${esc(type)}">
+      <div class="form-grid">${select('type','문서 양식',Object.entries(typeList).map(([id,text])=>opt(id,text,type)).join(''))}${select('group','기본 사용 주체',activeOpts(current.data.groups,'label',doc.group),'required')}</div>
+      <div id="booking-doc-dates" class="form-grid">${select('term','저장된 학기',opt('','직접 지정 또는 문서 날짜',doc.term)+terms.map(item=>opt(item.id,item.label,doc.term)).join(''))}${input('from','적용 시작일',doc.from,'date')}${input('to','적용 종료일',doc.to,'date')}</div>
+      <div id="booking-doc-month" class="form-grid">${input('month','PDF 기준 연월 (선택)',doc.month,'month')}</div>
+      <label class="field file-upload"><span>원본 문서</span><input id="booking-doc-file" name="document" type="file" accept=".hwp,.hwpx,.pdf" required></label>
+      <details ${doc.aliases ? 'open' : ''}><summary>문서와 예약 화면의 특별실 이름이 다를 때</summary><label class="field"><span>한 줄에 문서명 = 등록된 특별실명</span><textarea name="aliases" rows="3" placeholder="도서관 = 도서실">${esc(doc.aliases)}</textarea></label></details>
+      <p id="booking-doc-help" class="note"></p><p id="booking-doc-progress" class="note" aria-live="polite"></p>${formError}<div>${submit('문서에서 예약 불러오기')}</div></form>`;
+  }
+  function documentReportMarkup(result) {
+    if (!result) return '';
+    return `<section class="preview"><h3>${esc(result.name)} 분석 결과</h3><p>예약 후보 ${result.count}개 · 검토 항목 ${result.issues.length}개</p>${result.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')}${result.issues.length ? `<details open><summary>등록 전에 확인할 항목</summary><div class="scroll-list">${result.issues.map(item=>`<div><strong>${esc(item.place)}</strong> · ${esc(item.reason)}${item.detail ? `<br>${esc(item.detail)}` : ''}</div>`).join('')}</div></details>` : ''}</section>`;
   }
   function rowMarkup(row, index) {
     const selectRow = (key, options) => `<select data-col="${key}" aria-label="${index + 1}행 ${importHeaders[fields.indexOf(key)]}">${options}</select>`;
@@ -156,7 +175,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       textarea.value = [...table.rows].map(row => [...row.cells].map(cell => cell.textContent.trim().replace(/\s+/g, ' ')).join('\t')).join('\n');
     });
   }
-  function setRows(rows) { readImportSettings(); current.draft.rows = rows; current.draft.preview = null; current.draft.mode = 'direct'; draw(); }
+  function setRows(rows, report = null) { readImportSettings(); current.draft.rows = rows; current.draft.documentReport = report; current.draft.preview = null; current.draft.mode = 'direct'; draw(); }
 
   function wire() {
     const query = $('#admin-query', base);
@@ -182,6 +201,57 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       if (!result.length || result.length > 500) throw new Error('시간표에서 1~500개의 수업 칸을 확인해 주세요.');
       setRows(result);
     }); }
+    const documentForm=$('#booking-doc-form',base);
+    if(documentForm){
+      const controls=documentForm.elements;
+      const picker=$('#booking-doc-file',documentForm);
+      function changeType(){
+        const type=controls.type.value, isPdf=type==='event';
+        $('#booking-doc-dates',documentForm).hidden=isPdf;
+        $('#booking-doc-month',documentForm).hidden=!isPdf;
+        controls.from.required=controls.to.required=type==='fixed'&&!controls.term.value;
+        picker.accept=isPdf?'.pdf':'.hwp,.hwpx';
+        $('#booking-doc-help',documentForm).textContent=type==='fixed'?'전담 시간표에는 적용할 학기 또는 시작일·종료일을 지정해 주세요.':type==='after'?'적용일을 비워 두면 문서의 운영 기간을 읽습니다.':'표의 월과 일자, 행사명, 장소를 읽습니다. 이미지 PDF는 변환에 시간이 걸릴 수 있습니다.';
+      }
+      controls.type.onchange=changeType;
+      controls.term.onchange=()=>{ const item=current.data.settings.terms.find(t=>t.id===controls.term.value); controls.from.value=item?.start??''; controls.to.value=item?.end??''; changeType(); };
+      changeType();
+      bindForm(documentForm,async data=>{
+        const file=picker.files[0];
+        if(!file)throw new Error('원본 문서를 선택해 주세요.');
+        if(data.type==='event'?!/\.pdf$/i.test(file.name):!/\.hwpx?$/i.test(file.name))throw new Error('선택한 문서 양식에 맞는 원본 파일을 선택해 주세요.');
+        if(Boolean(data.from)!==Boolean(data.to)&&data.type!=='event')throw new Error('운영 기간을 직접 입력하려면 시작일과 종료일을 함께 선택해 주세요.');
+        const draft=current.draft;
+        const scope=current.data.settings.terms.find(t=>t.id===data.term);
+        const progress=$('#booking-doc-progress',documentForm);
+        const group=current.data.groups.find(g=>g.active&&g.id===data.group);
+        if(!group)throw new Error('기본 사용 주체를 먼저 선택해 주세요.');
+        const config={rooms:current.data.rooms,groups:current.data.groups,group:group.label,aliases:data.aliases,from:data.from||scope?.start,to:data.to||scope?.end};
+        progress.textContent='원본 문서를 읽는 중입니다.';
+        try {
+          const rules=await import('./document-import-rules.mjs');
+          let result;
+          if(data.type==='event'){
+            const {extractSchoolPdf}=await import('./school-calendar-pdf.mjs');
+            const pdf=await extractSchoolPdf(file,data.month,message=>{progress.textContent=message;});
+            result=rules.readEvents(pdf.entries,config);
+            result.notes.unshift(pdf.month+' 학교 일정 · 이미지 인식 '+pdf.scanned+'쪽');
+            for(const page of pdf.unread)result.issues.push({place:'PDF '+page+'쪽',reason:'일정 표 구조를 찾지 못했습니다.'});
+          }else{
+            const {readHangul}=await import('./hangul-tables.mjs');
+            const items=await readHangul(file);
+            result=(data.type==='fixed'?rules.readFixed:rules.readAfter)(items,config);
+          }
+          if(current.page!=='imports'||current.draft!==draft||!documentForm.isConnected)return;
+          if(result.rows.length>500)throw new Error('예약 후보가 500행을 넘었습니다. 원본을 기간 또는 특별실별로 나누어 주세요.');
+          const {type,from,to,term,month,aliases}=data;
+          draft.document={type,from,to,term,month,aliases,group:group.id};
+          const report={name:file.name,count:result.rows.length,issues:result.issues,notes:result.notes};
+          if(!result.rows.length){ draft.documentReport=report; draft.rows=[]; draft.preview=null; draw(); return; }
+          setRows(result.rows,report);
+        }finally{ if(progress.isConnected)progress.textContent=''; }
+      });
+    }
     const file = $('#import-file', base);
     if (file) file.onchange = async () => {
       const selected = file.files[0]; if (!selected) return;
