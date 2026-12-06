@@ -3,8 +3,8 @@ import {importHeaders, recurrenceModes} from '/shared/recurrence.mjs';
 import {$, $$, bindForm, button, checked, confirmPanel, download, empty, esc, formError, icon, input, notify, opt, panel, pill, rpc, select, submit, toggle, values} from './ui.mjs';
 import {makeXlsx, readXlsx} from './xlsx.mjs';
 
-const menu = [ ['home', '운영 대시보드', 'grid'], ['reservations', '예약 관리', 'calendar'], ['imports', '일괄 예약', 'upload'], ['rooms', '특별실', 'room'], ['periods', '교시·방과후', 'clock'], ['groups', '사용 주체·코드', 'user'], ['calendar', '학사일정', 'calendar'], ['settings', '운영 정책', 'settings'], ['data', '백업·학년도', 'layers'] ];
-const headers = ['일자', '특별실', '시작', '종료', '사용 주체', '예약 유형', '이용 목적', '상태'];
+const menu = [ ['home', '운영 대시보드', 'grid'], ['reservations', '예약 관리', 'calendar'], ['imports', '일괄 예약', 'upload'], ['rooms', '특별실', 'room'], ['periods', '교시·방과후', 'clock'], ['groups', '사용자·접속 코드', 'user'], ['calendar', '학사일정', 'calendar'], ['settings', '운영 정책', 'settings'], ['data', '백업·학년도', 'layers'] ];
+const headers = ['일자', '특별실', '시작', '종료', '사용자', '예약 유형', '이용 목적', '상태'];
 const fields = ['room', 'kind', 'days', 'start', 'end', 'group', 'purpose', 'mode', 'from', 'to', 'dates'];
 const targeted = id => `data-id="${esc(id)}"`;
 const byId = (list, id) => list.find(item => item.id === id);
@@ -18,6 +18,8 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   const current = {page: 'home', data: null, query: {from: today, to: addDays(today, 30), page: 0}, busy: false, draft: null};
   const roomOpts = (selected, addAll = false) => (addAll ? opt('', '전체 특별실', selected) : opt('', '특별실 선택', selected)) + current.data.rooms.map(item => opt(item.id, item.name, selected)).join('');
   const activeOpts = (list, name, chosen) => opt('', '선택', chosen) + list.filter(item => item.active).map(item => opt(item.id, item[name], chosen)).join('');
+  const bookingUserOpts = chosen => opt('', '선택', chosen) + opt('__admin__', '관리자', chosen) + current.data.groups.filter(item => item.active).map(item => opt(item.id, item.label, chosen)).join('');
+  const roomImageFor = room => room.image || ({ball:'/assets/rooms/gym.jpg',layers:'/assets/rooms/multipurpose.jpg',spark:'/assets/rooms/future-science.jpg',flask:'/assets/rooms/science.jpg',leaf:'/assets/rooms/etiquette.jpg'}[room.icon]) || '/assets/rooms/default.jpg';
   const newDraft = () => ({rows: [newRow()], options: {from: today, to: addDays(today, 30), termId: '', mode: 'weekly', exclusions: structuredClone(exclusionDefaults)}, batchId: '', mode: 'direct', preview: null, operation: crypto.randomUUID()});
   const editOptions = () => ({admin: true, adminData: current.data, done: reload});
 
@@ -47,9 +49,9 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   }
   function reservationsPage() {
     const {query, data} = current;
-    return `<section class="admin-card"><form id="admin-query" class="inline-form">${input('from', '시작일', query.from, 'date', 'required')}${input('to', '종료일', query.to, 'date', 'required')}${select('roomId', '특별실', roomOpts(query.roomId, true))}${input('search', '수업명·사용 주체 검색', query.search, 'search')}${toggle('canceled', '취소 포함', query.canceled)}${submit('조회')}${formError}</form></section>
+    return `<section class="admin-card"><form id="admin-query" class="inline-form">${input('from', '시작일', query.from, 'date', 'required')}${input('to', '종료일', query.to, 'date', 'required')}${select('roomId', '특별실', roomOpts(query.roomId, true))}${input('search', '수업명·사용자 검색', query.search, 'search')}${toggle('canceled', '취소 포함', query.canceled)}${submit('조회')}${formError}</form></section>
       <section class="admin-card"><div class="section-heading"><h2>예약 ${useCount(data.total)}</h2><div class="button-row">${button('admin-book', '개별 등록', {glyph: 'plus', className: 'primary'})}${button('admin-bulk', '선택 취소')}</div></div>
-      ${data.reservations.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th><input id="select-reservations" type="checkbox" aria-label="현재 페이지 전체 선택"></th><th>날짜·시간</th><th>특별실</th><th>사용 주체</th><th>수업명</th><th>예약 유형</th><th></th></tr></thead><tbody>${data.reservations.map(item => `<tr><td><input type="checkbox" name="reservation" value="${esc(item.id)}" aria-label="${esc(item.purpose)} 선택" ${item.status !== 'active' ? 'disabled' : ''}></td><td>${esc(item.date)} <small>${minuteText(item.start)}–${minuteText(item.end)}</small></td><td>${esc(item.roomName)}</td><td>${esc(item.groupLabel)}</td><td>${esc(item.purpose)}</td><td>${pill(item.status === 'active' ? kinds[item.kind] : '취소', item.kind)}</td><td>${button('admin-detail', '상세', {attrs: targeted(item.id), className: 'small'})}</td></tr>`).join('')}</tbody></table></div>` : empty('해당 조건에 맞는 예약이 없습니다.')}
+      ${data.reservations.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th><input id="select-reservations" type="checkbox" aria-label="현재 페이지 전체 선택"></th><th>날짜·시간</th><th>특별실</th><th>사용자</th><th>수업명</th><th>예약 유형</th><th></th></tr></thead><tbody>${data.reservations.map(item => `<tr><td><input type="checkbox" name="reservation" value="${esc(item.id)}" aria-label="${esc(item.purpose)} 선택" ${item.status !== 'active' ? 'disabled' : ''}></td><td>${esc(item.date)} <small>${minuteText(item.start)}–${minuteText(item.end)}</small></td><td>${esc(item.roomName)}</td><td>${esc(item.groupLabel)}</td><td>${esc(item.purpose)}</td><td>${pill(item.status === 'active' ? kinds[item.kind] : '취소', item.kind)}</td><td>${button('admin-detail', '상세', {attrs: targeted(item.id), className: 'small'})}</td></tr>`).join('')}</tbody></table></div>` : empty('해당 조건에 맞는 예약이 없습니다.')}
       <div class="pagination">${button('admin-pageprev', '이전', {attrs: query.page ? '' : 'disabled'})}<span>${query.page + 1} / ${Math.max(1, Math.ceil(data.total / 100))}</span>${button('admin-pagenext', '다음', {attrs: (query.page + 1) * 100 < data.total ? '' : 'disabled'})}</div></section>`;
   }
   function batchTable(items) {
@@ -72,7 +74,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       ${draft.mode === 'docs' ? documentsMarkup(draft) : ''}
       ${documentReportMarkup(draft.documentReport)}
       ${draft.mode === 'file' ? '<label class="field file-upload"><span>XLSX 또는 CSV 파일</span><input id="import-file" type="file" accept=".csv,.xlsx"></label>' : ''}
-      ${draft.mode === 'weekly' ? `<form id="weekly-form" class="stack"><div class="form-grid">${select('room', '특별실', activeOpts(current.data.rooms, 'name'), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, 'fixed')).join(''))}${select('group', '기본 사용 주체', activeOpts(current.data.groups, 'label'), 'required')}</div><label class="field"><span>교시 × 월요일~금요일</span><textarea rows="5" name="paste" required placeholder="교시&#9;월&#9;화&#9;수&#9;목&#9;금"></textarea></label><p class="note">첫 열에 교시를 두고 월~금 순으로 붙여넣으세요. 각 셀에 수업명 또는 ‘사용 주체 | 수업명’을 입력할 수 있습니다.</p>${formError}<div class="button-row">${submit('개별 예약 행으로 변환')}</div></form>` : ''}
+      ${draft.mode === 'weekly' ? `<form id="weekly-form" class="stack"><div class="form-grid">${select('room', '특별실', activeOpts(current.data.rooms, 'name'), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, 'fixed')).join(''))}${select('group', '기본 사용자', bookingUserOpts(draft.document?.group), 'required')}</div><label class="field"><span>교시 × 월요일~금요일</span><textarea rows="5" name="paste" required placeholder="교시&#9;월&#9;화&#9;수&#9;목&#9;금"></textarea></label><p class="note">첫 열에 교시를 두고 월~금 순으로 붙여넣으세요. 각 셀에는 ‘수업명’ 또는 ‘사용자 | 수업명’을 입력할 수 있습니다.</p>${formError}<div class="button-row">${submit('예약 입력표로 변환')}</div></form>` : ''}
       <div class="table-wrap"><table class="data-table import-table"><thead><tr><th>행</th>${importHeaders.map(label => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody>${draft.rows.map(rowMarkup).join('')}</tbody></table></div>
       <div class="button-row">${button('admin-importAdd', '행 추가', {glyph: 'plus'})}${button('admin-preview', '검증·미리보기', {glyph: 'search', className: 'primary', attrs: current.busy ? 'disabled' : ''})}</div>
       <div aria-live="polite">${current.busy ? '<p class="note" role="status">서버에서 예약을 확인하고 있습니다.</p>' : ''}${preview ? previewMarkup(preview) : ''}</div></section>
@@ -84,16 +86,17 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     const type=doc.type ?? 'fixed';
     const terms=current.data.settings.terms.filter(item=>item.kind==='term');
     return `<form id="booking-doc-form" class="stack" data-document-type="${esc(type)}">
-      <div class="form-grid">${select('type','문서 양식',Object.entries(typeList).map(([id,text])=>opt(id,text,type)).join(''))}${select('group','기본 사용 주체',activeOpts(current.data.groups,'label',doc.group),'required')}</div>
+      <div class="form-grid">${select('type','문서 종류',Object.entries(typeList).map(([id,text])=>opt(id,text,type)).join(''))}${select('group','기본 사용자',bookingUserOpts(doc.group),'required')}</div>
       <div id="booking-doc-dates" class="form-grid">${select('term','저장된 학기',opt('','직접 지정 또는 문서 날짜',doc.term)+terms.map(item=>opt(item.id,item.label,doc.term)).join(''))}${input('from','적용 시작일',doc.from,'date')}${input('to','적용 종료일',doc.to,'date')}</div>
       <div id="booking-doc-month" class="form-grid">${input('month','PDF 기준 연월 (선택)',doc.month,'month')}</div>
       <label class="field file-upload"><span>원본 문서</span><input id="booking-doc-file" name="document" type="file" accept=".hwp,.hwpx,.pdf" required></label>
-      <details ${doc.aliases ? 'open' : ''}><summary>문서와 예약 화면의 특별실 이름이 다를 때</summary><label class="field"><span>한 줄에 문서명 = 등록된 특별실명</span><textarea name="aliases" rows="3" placeholder="도서관 = 도서실">${esc(doc.aliases)}</textarea></label></details>
+      <details ${doc.aliases ? 'open' : ''}><summary>문서의 장소 이름을 특별실과 직접 연결</summary><label class="field"><span>한 줄에 ‘문서의 장소 = 등록된 특별실’ 형식으로 입력</span><textarea name="aliases" rows="3" placeholder="도서관 = 도서실">${esc(doc.aliases)}</textarea></label></details>
       <p id="booking-doc-help" class="note"></p><p id="booking-doc-progress" class="note" aria-live="polite"></p>${formError}<div>${submit('문서에서 예약 불러오기')}</div></form>`;
   }
   function documentReportMarkup(result) {
     if (!result) return '';
-    return `<section class="preview"><h3>${esc(result.name)} 분석 결과</h3><p>예약 후보 ${result.count}개 · 검토 항목 ${result.issues.length}개</p>${result.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')}${result.issues.length ? `<details open><summary>등록 전에 확인할 항목</summary><div class="scroll-list">${result.issues.map(item=>`<div><strong>${esc(item.place)}</strong> · ${esc(item.reason)}${item.detail ? `<br>${esc(item.detail)}` : ''}</div>`).join('')}</div></details>` : ''}</section>`;
+    const matchable = result.issues.filter(item => /연결/.test(item.reason));
+    return `<section class="preview document-report"><h3>${esc(result.name)} 분석 결과</h3><p>예약 후보 ${result.count}개 · 확인할 항목 ${result.issues.length}개</p>${result.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')}${result.issues.length ? `<details open><summary>등록 전에 확인해 주세요</summary><div class="scroll-list">${result.issues.map(item=>`<div class="document-issue"><div><strong>${esc(item.place)}</strong><span>${esc(item.reason)}${item.detail ? `<br>${esc(item.detail)}` : ''}</span></div>${/연결/.test(item.reason) ? `<label class="field"><span>연결할 특별실</span><select data-room-match data-source="${esc(item.place)}">${roomOpts('', false)}</select></label>` : ''}</div>`).join('')}</div>${matchable.length ? `<div class="button-row">${button('admin-applyRoomMatches', '선택한 특별실로 다시 분석', {glyph: 'check', className: 'primary'})}</div>` : ''}</details>` : ''}</section>`;
   }
   function rowMarkup(row, index) {
     const selectRow = (key, options) => `<select data-col="${key}" aria-label="${index + 1}행 ${importHeaders[fields.indexOf(key)]}">${options}</select>`;
@@ -102,7 +105,8 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
         const labels = key === 'kind' ? kinds : recurrenceModes;
         return selectRow(key, opt('', '기본값', row[key]) + (!Object.hasOwn(labels, row[key]) && row[key] ? opt(row[key], row[key], row[key]) : '') + Object.entries(labels).map(([value, label]) => opt(value, label, row[key] === label ? value : row[key])).join(''));
       }
-      return `<input data-col="${key}" value="${esc(Array.isArray(row[key]) ? row[key].join(',') : row[key])}" ${key === 'from' || key === 'to' ? 'placeholder="YYYY-MM-DD"' : ''} aria-label="${index + 1}행 ${importHeaders[fields.indexOf(key)]}">`;
+      const value = key === 'days' ? String(Array.isArray(row[key]) ? row[key].join(',') : row[key]).split(/[,/\s]+/).map(day => /^\d$/.test(day) ? ['일','월','화','수','목','금','토'][Number(day)] : day.replace(/요일$/, '')).filter(Boolean).join(', ') : Array.isArray(row[key]) ? row[key].join(',') : row[key];
+      return `<input data-col="${key}" value="${esc(value)}" ${key === 'from' || key === 'to' ? 'placeholder="YYYY-MM-DD"' : key === 'days' ? 'placeholder="예: 월, 수, 금"' : ''} aria-label="${index + 1}행 ${importHeaders[fields.indexOf(key)]}">`;
     };
     return `<tr data-row="${index}"><th>${index + 1}</th>${fields.map(key => `<td>${cell(key)}</td>`).join('')}<td>${button('admin-importRemove', '', {glyph: 'close', className: 'small', attrs: `${targeted(index)} aria-label="${index + 1}행 삭제"`})}</td></tr>`;
   }
@@ -118,7 +122,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   }
   function roomsPage() {
     const list = [...current.data.rooms].sort((a, b) => a.order - b.order);
-    return `<section class="admin-card"><div class="section-heading"><h2>특별실 목록</h2>${button('admin-roomEdit', '특별실 추가', {glyph: 'plus', className: 'primary'})}</div><p class="note">목록을 드래그하거나 순서 버튼으로 재배치할 수 있습니다.</p>${list.length ? list.map((room, index) => `<div class="admin-list-row room-manage" draggable="true" ${targeted(room.id)}><span class="room-icon tone-${esc(room.icon)}">${icon(room.icon)}</span><div><strong>${esc(room.name)}</strong><small>${room.days.map(day => days[day]).join('·')} ${minuteText(room.start)}–${minuteText(room.end)}</small></div>${pill(room.active ? '운영 중' : '비활성', room.active ? 'regular' : '')}<span class="spacer"></span>${button('admin-roomMove', '위', {attrs: `${targeted(room.id)} data-dir="-1" ${index === 0 ? 'disabled' : ''}`, className: 'small'})}${button('admin-roomMove', '아래', {attrs: `${targeted(room.id)} data-dir="1" ${index === list.length - 1 ? 'disabled' : ''}`, className: 'small'})}${button('admin-roomEdit', '설정', {attrs: targeted(room.id)})}</div>`).join('') : empty('특별실을 추가해 주세요.')}</section>`;
+    return `<section class="admin-card"><div class="section-heading"><h2>특별실 목록</h2>${button('admin-roomEdit', '특별실 추가', {glyph: 'plus', className: 'primary'})}</div><p class="note">목록을 드래그하거나 순서 버튼으로 재배치할 수 있습니다. 대표 이미지는 설정에서 변경할 수 있습니다.</p>${list.length ? list.map((room, index) => `<div class="admin-list-row room-manage" draggable="true" ${targeted(room.id)}><img class="admin-room-thumb" src="${esc(roomImageFor(room))}" alt=""><span class="room-icon tone-${esc(room.icon)}">${icon(room.icon)}</span><div><strong>${esc(room.name)}</strong><small>${room.days.map(day => days[day]).join('·')} ${minuteText(room.start)}–${minuteText(room.end)}</small></div>${pill(room.active ? '운영 중' : '비활성', room.active ? 'regular' : '')}<span class="spacer"></span>${button('admin-roomMove', '위', {attrs: `${targeted(room.id)} data-dir="-1" ${index === 0 ? 'disabled' : ''}`, className: 'small'})}${button('admin-roomMove', '아래', {attrs: `${targeted(room.id)} data-dir="1" ${index === list.length - 1 ? 'disabled' : ''}`, className: 'small'})}${button('admin-roomEdit', '설정', {attrs: targeted(room.id)})}</div>`).join('') : empty('특별실을 추가해 주세요.')}</section>`;
   }
   function periodsPage() {
     const config = current.data.settings;
@@ -129,8 +133,8 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   }
   function groupsPage() {
     const data = current.data;
-    return `<section class="admin-card"><div class="section-heading"><h2>사용 주체</h2><div class="button-row">${button('admin-classes', '학급 목록 자동 생성')}${button('admin-groupEdit', '사용 주체 추가', {glyph: 'plus', className: 'primary'})}</div></div><div class="group-list">${data.groups.map(group => `<div class="admin-list-row"><strong>${esc(group.label)}</strong>${pill(group.active ? '사용 중' : '비활성', group.active ? 'regular' : '')}${button('admin-groupEdit', '설정', {attrs: targeted(group.id), className: 'small'})}</div>`).join('') || empty('사용 주체를 등록해 주세요.')}</div></section>
-      <section class="admin-card"><div class="section-heading"><h2>개인 접속 코드</h2>${button('admin-codes', '개인 접속 코드 발급', {glyph: 'plus', className: 'primary'})}</div><p class="note">접속 코드는 발급·재발급 직후에만 내려받을 수 있습니다.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>사용 주체</th><th>코드 식별</th><th>상태</th><th>활성 세션</th><th>관리</th></tr></thead><tbody>${data.users.map(user => `<tr><td>${esc(byId(data.groups, user.groupId)?.label)}</td><td><code>${esc(user.id.slice(0, 12))}</code></td><td>${user.active ? '사용 중' : '비활성'}</td><td>${user.sessions}</td><td class="button-row">${button('admin-codeAction', '재발급', {attrs: `${targeted(user.id)} data-op="reissue"`, className: 'small'})}${button('admin-codeAction', '세션 종료', {attrs: `${targeted(user.id)} data-op="revoke"`, className: 'small'})}${user.active ? button('admin-codeAction', '비활성화', {attrs: `${targeted(user.id)} data-op="disable"`, className: 'small'}) : ''}</td></tr>`).join('')}</tbody></table></div>${data.users.length ? '' : empty('발급된 접속 코드가 없습니다.')}</section>`;
+    return `<section class="admin-card"><div class="section-heading"><h2>사용자</h2><div class="button-row">${button('admin-classes', '학급 목록 자동 생성')}${button('admin-groupEdit', '사용자 추가', {glyph: 'plus', className: 'primary'})}</div></div><p class="note">학급, 전담교사, 업무 담당처럼 예약에 표시할 사용자 단위를 관리합니다.</p><div class="group-list">${data.groups.map(group => `<div class="admin-list-row"><strong>${esc(group.label)}</strong>${pill(group.active ? '사용 중' : '비활성', group.active ? 'regular' : '')}${button('admin-groupEdit', '설정', {attrs: targeted(group.id), className: 'small'})}</div>`).join('') || empty('사용자를 등록해 주세요.')}</div></section>
+      <section class="admin-card"><div class="section-heading"><h2>개인 접속 코드</h2>${button('admin-codes', '개인 접속 코드 발급', {glyph: 'plus', className: 'primary'})}</div><p class="note">접속 코드는 발급·재발급 직후에만 내려받을 수 있습니다.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>사용자</th><th>상태</th><th>활성 세션</th><th>관리</th></tr></thead><tbody>${data.users.map(user => `<tr><td>${esc(byId(data.groups, user.groupId)?.label)}</td><td>${user.active ? '사용 중' : '비활성'}</td><td>${user.sessions}</td><td class="button-row">${button('admin-codeAction', '재발급', {attrs: `${targeted(user.id)} data-op="reissue"`, className: 'small'})}${button('admin-codeAction', '세션 종료', {attrs: `${targeted(user.id)} data-op="revoke"`, className: 'small'})}${user.active ? button('admin-codeAction', '비활성화', {attrs: `${targeted(user.id)} data-op="disable"`, className: 'small'}) : ''}</td></tr>`).join('')}</tbody></table></div>${data.users.length ? '' : empty('발급된 접속 코드가 없습니다.')}</section>`;
   }
   function calendarPage() {
     return `<section class="admin-card"><div class="section-heading"><h2>학교 일정과 이용 제한</h2>${button('admin-calendarEdit', '일정 추가', {glyph: 'plus', className: 'primary'})}</div><p class="note">공휴일과 대체공휴일을 등록하면 일괄 예약에서 제외할 수 있습니다. 이용 제한은 해당 날짜의 새 예약에 적용됩니다.</p>${current.data.calendar.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>일정</th><th>유형</th><th>기간</th><th>특별실</th><th></th></tr></thead><tbody>${[...current.data.calendar].sort((a, b) => a.start.localeCompare(b.start)).map(item => `<tr><td>${esc(item.label)}</td><td>${esc(calendarTypes[item.type])}</td><td>${esc(item.start)} ~ ${esc(item.end)}</td><td>${esc(byId(current.data.rooms, item.roomId)?.name || '전체')}</td><td>${button('admin-calendarEdit', '수정', {attrs: targeted(item.id), className: 'small'})}</td></tr>`).join('')}</tbody></table></div>` : empty('등록된 학사일정이 없습니다.')}</section>`;
@@ -145,7 +149,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   }
   function dataPage() {
     const {totals} = current.data;
-    return `<section class="admin-card"><h2>예약 내보내기</h2><form id="export-form" class="inline-form">${input('from', '시작일', current.query.from, 'date', 'required')}${input('to', '종료일', current.query.to, 'date', 'required')}${select('format', '형식', opt('csv', 'CSV') + opt('xlsx', 'XLSX'))}${formError}${submit('내려받기')}</form></section><section class="admin-card"><h2>학교 데이터 백업·복구</h2><p>현재 저장 기록 ${useCount(totals.reservations)}, 일괄 작업 ${useCount(totals.batches)}</p><div class="button-row">${button('admin-backup', '설정·예약 백업 다운로드', {glyph: 'layers', className: 'primary'})}<label class="field file-upload"><span>백업 JSON 복구</span><input type="file" id="restore-file" accept=".json"></label></div><p class="note">복구하면 현재 운영 설정과 예약 데이터가 백업으로 교체됩니다. 접속 코드와 세션은 백업에 포함되지 않습니다.</p></section><section class="admin-card"><h2>학년도 운영</h2><p>기존 예약을 보관하고, 특별실·교시·사용 주체 설정을 이어 사용합니다.</p>${button('admin-newYear', '새 학년도 설정 복사')}</section><section class="admin-card"><h2>관리 작업</h2><div class="button-row">${button('admin-revokeAdmins', '전체 관리자 세션 종료')}${button('admin-reset', '전체 데이터 초기화', {className: 'danger-soft'})}</div></section>`;
+    return `<section class="admin-card"><h2>예약 내보내기</h2><form id="export-form" class="inline-form">${input('from', '시작일', current.query.from, 'date', 'required')}${input('to', '종료일', current.query.to, 'date', 'required')}${select('format', '형식', opt('csv', 'CSV') + opt('xlsx', 'XLSX'))}${formError}${submit('내려받기')}</form></section><section class="admin-card"><h2>학교 데이터 백업·복구</h2><p>현재 저장 기록 ${useCount(totals.reservations)}, 일괄 작업 ${useCount(totals.batches)}</p><div class="button-row">${button('admin-backup', '설정·예약 백업 다운로드', {glyph: 'layers', className: 'primary'})}<label class="field file-upload"><span>백업 JSON 복구</span><input type="file" id="restore-file" accept=".json"></label></div><p class="note">복구하면 현재 운영 설정과 예약 데이터가 백업으로 교체됩니다. 접속 코드와 세션은 백업에 포함되지 않습니다.</p></section><section class="admin-card"><h2>학년도 운영</h2><p>기존 예약을 보관하고, 특별실·교시·사용자 설정을 이어 사용합니다.</p>${button('admin-newYear', '새 학년도 설정 복사')}</section><section class="admin-card"><h2>관리 작업</h2><div class="button-row">${button('admin-revokeAdmins', '전체 관리자 세션 종료')}${button('admin-reset', '전체 데이터 초기화', {className: 'danger-soft'})}</div></section>`;
   }
 
   function readImportSettings() {
@@ -195,7 +199,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           const [label, purpose] = value.split('|').map(part => part.trim());
           const period = String(row[0] ?? '').trim();
           const range = period.split(/\s*[~–-]\s*/);
-          result.push({room, kind, group: purpose ? label : group, purpose: purpose || label, start: range[0], end: range[1] || range[0], days: String(index + 1)});
+          result.push({room, kind, group: purpose ? label : group, purpose: purpose || label, start: range[0], end: range[1] || range[0], days: ['월','화','수','목','금'][index]});
         });
       });
       if (!result.length || result.length > 500) throw new Error('시간표에서 1~500개의 수업 칸을 확인해 주세요.');
@@ -217,16 +221,16 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       controls.term.onchange=()=>{ const item=current.data.settings.terms.find(t=>t.id===controls.term.value); controls.from.value=item?.start??''; controls.to.value=item?.end??''; changeType(); };
       changeType();
       bindForm(documentForm,async data=>{
-        const file=picker.files[0];
+        const file=picker.files[0] || current.draft.documentFile;
         if(!file)throw new Error('원본 문서를 선택해 주세요.');
         if(data.type==='event'?!/\.pdf$/i.test(file.name):!/\.hwpx?$/i.test(file.name))throw new Error('선택한 문서 양식에 맞는 원본 파일을 선택해 주세요.');
         if(Boolean(data.from)!==Boolean(data.to)&&data.type!=='event')throw new Error('운영 기간을 직접 입력하려면 시작일과 종료일을 함께 선택해 주세요.');
         const draft=current.draft;
         const scope=current.data.settings.terms.find(t=>t.id===data.term);
         const progress=$('#booking-doc-progress',documentForm);
-        const group=current.data.groups.find(g=>g.active&&g.id===data.group);
-        if(!group)throw new Error('기본 사용 주체를 먼저 선택해 주세요.');
-        const config={rooms:current.data.rooms,groups:current.data.groups,group:group.label,aliases:data.aliases,from:data.from||scope?.start,to:data.to||scope?.end};
+        const group=data.group==='__admin__'?{id:'__admin__',label:'관리자',active:true}:current.data.groups.find(g=>g.active&&g.id===data.group);
+        if(!group)throw new Error('기본 사용자를 먼저 선택해 주세요.');
+        const config={rooms:current.data.rooms,groups:[...current.data.groups,{id:'__admin__',label:'관리자',active:true}],group:group.label,aliases:data.aliases,from:data.from||scope?.start,to:data.to||scope?.end};
         progress.textContent='원본 문서를 읽는 중입니다.';
         try {
           const rules=await import('./document-import-rules.mjs');
@@ -246,6 +250,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           if(result.rows.length>500)throw new Error('예약 후보가 500행을 넘었습니다. 원본을 기간 또는 특별실별로 나누어 주세요.');
           const {type,from,to,term,month,aliases}=data;
           draft.document={type,from,to,term,month,aliases,group:group.id};
+          draft.documentFile=file;
           const report={name:file.name,count:result.rows.length,issues:result.issues,notes:result.notes};
           if(!result.rows.length){ draft.documentReport=report; draft.rows=[]; draft.preview=null; draw(); return; }
           setRows(result.rows,report);
@@ -312,7 +317,10 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     const old = Boolean(room);
     const defaultRoom = {days: [1, 2, 3, 4, 5], start: 510, end: 1060, maxMinutes: 0, active: true, icon: 'room'};
     const item = {...defaultRoom, ...room};
-    const popup = panel(old ? '특별실 설정' : '특별실 추가', `<form class="stack">${input('name', '특별실 이름', item.name, 'text', 'required maxlength="40"')}${input('description', '설명', item.description, 'text', 'maxlength="150"')}${select('icon', '아이콘', Object.entries(roomIcons).map(([key, label]) => opt(key, label, item.icon)).join(''))}<fieldset><legend>운영 요일</legend><div class="button-row">${days.map((day, index) => `<label class="toggle"><input type="checkbox" name="day" value="${index}" ${checked(item.days.includes(index))}> ${day}</label>`).join('')}</div></fieldset><div class="form-grid">${input('start', '운영 시작', minuteText(item.start), 'time', 'required')}${input('end', '운영 종료', minuteText(item.end), 'time', 'required')}${input('maxMinutes', '최대 예약 시간(분, 0은 학교 정책)', item.maxMinutes, 'number', 'min="0" max="1440"')}</div>${toggle('active', '운영 중', item.active)}${formError}<div class="dialog-actions">${old ? button('admin-roomDelete', '삭제·비활성화', {className: 'danger-soft'}) : ''}${submit()}</div></form>`);
+    const imageOptions = {'/assets/rooms/gym.jpg':'체육관','/assets/rooms/multipurpose.jpg':'다목적실','/assets/rooms/future-science.jpg':'미래형 과학실','/assets/rooms/science.jpg':'과학실','/assets/rooms/etiquette.jpg':'예절실','/assets/rooms/default.jpg':'공통 대체 이미지'};
+    const selectedImage = roomImageFor(item);
+    const popup = panel(old ? '특별실 설정' : '특별실 추가', `<form class="stack">${input('name', '특별실 이름', item.name, 'text', 'required maxlength="40"')}${input('description', '설명', item.description, 'text', 'maxlength="150"')}<div class="form-grid">${select('icon', '아이콘', Object.entries(roomIcons).map(([key, label]) => opt(key, label, item.icon)).join(''))}${select('image', '대표 이미지', Object.entries(imageOptions).map(([path, label]) => opt(path, label, selectedImage)).join(''))}</div><img class="room-image-preview" src="${esc(selectedImage)}" alt="선택한 대표 이미지 미리보기"><fieldset><legend>운영 요일</legend><div class="button-row">${days.map((day, index) => `<label class="toggle"><input type="checkbox" name="day" value="${index}" ${checked(item.days.includes(index))}> ${day}</label>`).join('')}</div></fieldset><div class="form-grid">${input('start', '운영 시작', minuteText(item.start), 'time', 'required')}${input('end', '운영 종료', minuteText(item.end), 'time', 'required')}${input('maxMinutes', '최대 예약 시간(분, 0은 학교 정책)', item.maxMinutes, 'number', 'min="0" max="1440"')}</div>${toggle('active', '운영 중', item.active)}${formError}<div class="dialog-actions">${old ? button('admin-roomDelete', '삭제·비활성화', {className: 'danger-soft'}) : ''}${submit()}</div></form>`);
+    const imageSelect = $('select[name="image"]', popup), preview = $('.room-image-preview', popup); imageSelect.onchange = () => { preview.src = imageSelect.value; };
     bindForm($('form', popup), async (data, form) => { await mutate('roomSave', {...data, id: item.id, active: Boolean(data.active), maxMinutes: Number(data.maxMinutes), days: new FormData(form).getAll('day').map(Number)}, '특별실을 저장했습니다.'); });
     const remove = $('[data-action="admin-roomDelete"]', popup);
     if (remove) remove.onclick = async () => {
@@ -324,13 +332,13 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     };
   }
   function groupEditor(group) {
-    const popup = panel(group ? '사용 주체 설정' : '사용 주체 추가', `<form class="stack">${input('label', '표시 이름', group?.label, 'text', 'required maxlength="40" placeholder="예: 6학년 1반, 체육전담 1"')}${toggle('active', '사용 중', group?.active ?? true)}${formError}<div class="dialog-actions">${submit()}</div></form>`);
-    bindForm($('form', popup), async data => mutate('groupSave', {label: data.label, id: group?.id, active: Boolean(data.active)}, '사용 주체를 저장했습니다.'));
+    const popup = panel(group ? '사용자 설정' : '사용자 추가', `<form class="stack">${input('label', '표시 이름', group?.label, 'text', 'required maxlength="40" placeholder="예: 6학년 1반, 체육전담 1"')}${toggle('active', '사용 중', group?.active ?? true)}${formError}<div class="dialog-actions">${submit()}</div></form>`);
+    bindForm($('form', popup), async data => mutate('groupSave', {label: data.label, id: group?.id, active: Boolean(data.active)}, '사용자를 저장했습니다.'));
   }
   function showCodes(issued) {
     if (!issued.length) return;
     const popup = panel('발급된 개인 접속 코드', `<div class="stack"><p>이 창에서 코드를 확인하거나 저장해 주세요.</p><div class="scroll-list">${issued.map(item => `<div class="admin-list-row"><strong>${esc(item.group)}</strong><code>${esc(item.code)}</code></div>`).join('')}</div><div class="dialog-actions">${button('admin-codeDownload', 'CSV 다운로드', {className: 'primary'})}</div></div>`);
-    $('[data-action="admin-codeDownload"]', popup).onclick = () => downloadRows('access-codes', [['사용 주체', '접속 코드'], ...issued.map(item => [item.group, item.code])], 'csv');
+    $('[data-action="admin-codeDownload"]', popup).onclick = () => downloadRows('access-codes', [['사용자', '접속 코드'], ...issued.map(item => [item.group, item.code])], 'csv');
   }
   function calendarEditor(item) {
     const activeDate = item?.start ?? today;
@@ -399,7 +407,8 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           bindForm($('form', popup), async data => mutate('createClasses', {counts: Object.values(data).map(Number)}, '학급 목록을 저장했습니다.')); break;
         }
         case 'admin-codes': {
-          const popup = panel('개인 접속 코드 발급', `<form class="stack"><fieldset><legend>사용 주체 선택</legend><div class="scroll-list">${current.data.groups.filter(item => item.active).map(item => `<label class="toggle"><input type="checkbox" name="group" value="${esc(item.id)}"> ${esc(item.label)}</label>`).join('')}</div></fieldset><div class="form-grid">${input('count', '사용 주체당 개수', 1, 'number', 'required min="1" max="10"')}${input('length', '코드 자릿수', current.data.settings.codeLength, 'number', 'required min="6" max="12"')}</div>${formError}<div class="dialog-actions">${submit('코드 발급')}</div></form>`);
+          const popup = panel('개인 접속 코드 발급', `<form class="stack"><fieldset><legend>사용자 선택</legend><div class="button-row code-select-actions"><button type="button" class="btn small" data-code-select="all">전체 선택</button><button type="button" class="btn small" data-code-select="none">전체 해제</button></div><div class="scroll-list">${current.data.groups.filter(item => item.active).map(item => `<label class="toggle"><input type="checkbox" name="group" value="${esc(item.id)}"> ${esc(item.label)}</label>`).join('')}</div></fieldset><div class="form-grid">${input('count', '사용자당 발급 개수', 1, 'number', 'required min="1" max="10"')}${input('length', '코드 자릿수', current.data.settings.codeLength, 'number', 'required min="6" max="12"')}</div>${formError}<div class="dialog-actions">${submit('코드 발급')}</div></form>`);
+          $$('[data-code-select]', popup).forEach(control => { control.onclick = () => $$('input[name="group"]', popup).forEach(item => { item.checked = control.dataset.codeSelect === 'all'; }); });
           bindForm($('form', popup), async ({count, length}, form) => {
             const result = await mutate('issueCodes', {groupIds: new FormData(form).getAll('group'), count: Number(count), length: Number(length)}, '접속 코드를 발급했습니다.'); showCodes(result.issued);
           }); break;
@@ -411,6 +420,16 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
         case 'admin-importReset': current.draft = newDraft(); draw(); break;
         case 'admin-importAdd': readImportSettings(); if (current.draft.rows.length >= 500) throw new Error('최대 500행을 입력할 수 있습니다.'); current.draft.rows.push(newRow()); current.draft.preview = null; draw(); break;
         case 'admin-importRemove': readImportSettings(); current.draft.rows.splice(Number(id), 1); current.draft.preview = null; draw(); break;
+        case 'admin-applyRoomMatches': {
+          const mappings = $$('[data-room-match]', base).filter(item => item.value).map(item => `${item.dataset.source} = ${item.value}`);
+          if (!mappings.length) throw new Error('연결할 특별실을 하나 이상 선택해 주세요.');
+          current.draft.document ??= {};
+          const existing = String(current.draft.document.aliases || '').split(/\r?\n/).filter(Boolean);
+          current.draft.document.aliases = [...new Set([...existing, ...mappings])].join('\n');
+          current.draft.mode = 'docs'; current.draft.documentReport = null; draw();
+          setTimeout(() => $('#booking-doc-form', base)?.requestSubmit(), 0);
+          break;
+        }
         case 'admin-dropPreview': current.draft.preview = null; draw(); break;
         case 'admin-preview': {
           if (current.busy) break;
@@ -435,7 +454,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           const popup = panel('새 학년도 설정 복사', `<form class="stack"><p>교시와 특별실 설정을 이어서 사용합니다. 기존 날짜별 예약은 해당 날짜에 보관됩니다.</p>${input('year', '새 학년도', Number(current.data.settings.year || today.slice(0, 4)) + 1, 'text', 'required pattern="20[0-9]{2}"')}${formError}<div class="dialog-actions">${submit('복사')}</div></form>`);
           bindForm($('form', popup), async ({year}) => mutate('newYear', {year, confirm: '학년도 변경'}, '새 학년도 설정을 복사했습니다.')); break;
         }
-        case 'admin-reset': confirmPanel('전체 데이터 초기화', `예약 ${useCount(current.data.totals.reservations)}, 특별실 ${current.data.rooms.length}실, 사용 주체 ${current.data.groups.length}개가 초기화됩니다.`, '초기화', () => mutate('reset', {confirm: '초기화'}, '학교 데이터를 초기화했습니다.')); break;
+        case 'admin-reset': confirmPanel('전체 데이터 초기화', `예약 ${useCount(current.data.totals.reservations)}, 특별실 ${current.data.rooms.length}실, 사용자 ${current.data.groups.length}개가 초기화됩니다.`, '초기화', () => mutate('reset', {confirm: '초기화'}, '학교 데이터를 초기화했습니다.')); break;
         case 'admin-revokeAdmins': confirmPanel('전체 관리자 세션 종료', '현재 브라우저를 포함해 모든 관리자 세션이 종료됩니다.', '세션 종료', async () => { await rpc('revokeAdmins', {confirm: '세션 종료'}); $('#dialog').close(); await onSignOut(); }); break;
       }
     } catch (error) { notify(error.message, true); }

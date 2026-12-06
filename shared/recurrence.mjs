@@ -1,7 +1,7 @@
 import {addDays, calendarTypes, isDate, kinds, minuteValue, overlaps, periodsFor, roomBlock, sortReservations, weekday, weekStart} from './model.mjs';
 
 export const recurrenceModes = {weekly: '매주', fortnight: '격주', weekdays: '특정 요일', dates: '지정 날짜', daily: '매일', term: '학기 전체', year: '학년도 전체'};
-export const importHeaders = ['특별실', '예약 유형', '요일', '시작', '종료', '사용 주체', '수업명', '반복 유형', '적용 시작일', '적용 종료일', '지정 날짜'];
+export const importHeaders = ['특별실', '예약 유형', '요일', '시작', '종료', '사용자', '수업명', '반복 유형', '적용 시작일', '적용 종료일', '지정 날짜'];
 
 export function datesFor(rule, calendar) {
   const dates = [];
@@ -27,7 +27,7 @@ export function normalizeRule(row, options, state) {
   if (!row || typeof row !== 'object') throw new Error('빈 행입니다.');
   const settings = state.Settings[0];
   const room = selectValue(state.Rooms, row.room, 'name');
-  const group = selectValue(state.Groups, row.group, 'label');
+  const group = row.group === '__admin__' || String(row.group).trim() === '관리자' ? {id:'__admin__', label:'관리자', active:true} : selectValue(state.Groups, row.group, 'label');
   const periods = periodsFor(settings, state.Periods);
   const start = selectValue(periods, row.start, 'label')?.start ?? minuteValue(row.start);
   const end = selectValue(periods, row.end, 'label')?.end ?? minuteValue(row.end);
@@ -43,7 +43,7 @@ export function normalizeRule(row, options, state) {
   const exclusions = [...new Set(options.exclusions?.[kind] ?? ['weekend', 'holiday', 'vacation', 'closure', 'event', 'excluded'])].sort();
   const purpose = String(row.purpose ?? '').trim();
   if (!room?.active) throw new Error('운영 중인 특별실 이름을 확인해 주세요.');
-  if (!group?.active) throw new Error('사용 주체 이름을 확인해 주세요.');
+  if (!group?.active) throw new Error('사용자 이름을 확인해 주세요.');
   if (!kind || !mode || !(mode in recurrenceModes)) throw new Error('예약 또는 반복 유형을 확인해 주세요.');
   if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start || start < room.start || end > room.end) throw new Error('시작·종료 교시 또는 특별실 운영 시간을 확인해 주세요.');
   if (!isDate(startDate) || !isDate(endDate) || endDate < startDate || endDate > addDays(startDate, 370)) throw new Error('적용 기간을 371일 이내로 지정해 주세요.');

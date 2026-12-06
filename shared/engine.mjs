@@ -46,7 +46,7 @@ export function processAction(state, request, runtime) {
   const group = user?.active ? find(state.Groups, user.groupId) : null;
   const owner = group?.active ? user : null;
   const canSee = Boolean(admin || settings.access === 'public' || (valid(gateSession) && gateSession.role === settings.access && gateSession.tag === auth.gateTag));
-  const groupLabel = id => find(state.Groups, id)?.label ?? '운영 담당';
+  const groupLabel = id => id === '__admin__' ? '관리자' : find(state.Groups, id)?.label ?? '운영 담당';
   const roomName = id => find(state.Rooms, id)?.name ?? '기록 보관 특별실';
   const publicRecord = record => ({
     id: record.id, roomId: record.roomId, roomName: roomName(record.roomId), groupLabel: groupLabel(record.groupId), date: record.date,
@@ -271,7 +271,7 @@ function cancelRecord(record, state, now, exceptions) {
 function makeBooking(input, admin, owner, previous, state, runtime, now) {
   const start = minuteValue(input.start), end = minuteValue(input.end);
   const groupId = admin ? input.groupId || previous?.groupId : owner.groupId;
-  if (!find(state.Groups, groupId)?.active) bad('사용 주체를 선택해 주세요.');
+  if (!find(state.Groups, groupId)?.active) bad('사용자를 선택해 주세요.');
   if (!Number.isInteger(start) || !Number.isInteger(end) || start >= end) bad('이용 시간을 확인해 주세요.');
   const kind = admin ? input.kind || previous?.kind || 'regular' : 'regular';
   if (!Object.hasOwn(kinds, kind)) bad('예약 유형을 확인해 주세요.');
@@ -304,7 +304,9 @@ function administer(state, action, input, runtime, {now, today, log, settings}) 
     const start = minuteValue(input.start), end = minuteValue(input.end);
     if (!days.length || !Number.isInteger(start) || !Number.isInteger(end) || start >= end) bad('특별실의 운영 요일과 시간을 확인해 주세요.');
     if (!Object.hasOwn(roomIcons, input.icon)) bad('특별실 아이콘을 선택해 주세요.');
-    const room = {id: prior?.id ?? runtime.id(), name, description, icon: input.icon, days, start, end, maxMinutes: integer(input.maxMinutes ?? 0, 0, 1440), order: prior?.order ?? Math.max(-1, ...state.Rooms.map(item => item.order)) + 1, active: input.active !== false};
+    const allowedImages = new Set(['/assets/rooms/gym.jpg','/assets/rooms/multipurpose.jpg','/assets/rooms/future-science.jpg','/assets/rooms/science.jpg','/assets/rooms/etiquette.jpg','/assets/rooms/default.jpg']);
+    const image = allowedImages.has(input.image) ? input.image : prior?.image || '/assets/rooms/default.jpg';
+    const room = {id: prior?.id ?? runtime.id(), name, description, icon: input.icon, image, days, start, end, maxMinutes: integer(input.maxMinutes ?? 0, 0, 1440), order: prior?.order ?? Math.max(-1, ...state.Rooms.map(item => item.order)) + 1, active: input.active !== false};
     place(state.Rooms, room); log('특별실 설정', room.name); return room;
   }
   if (action === 'roomOrder') {
@@ -337,7 +339,7 @@ function administer(state, action, input, runtime, {now, today, log, settings}) 
   if (action === 'groupSave' || action === 'createClasses') {
     if (action === 'groupSave') {
       const label = clip(input.label, 40), prior = find(state.Groups, input.id);
-      if (state.Groups.some(item => item.label === label && item.id !== prior?.id)) bad('이미 등록된 사용 주체입니다.');
+      if (state.Groups.some(item => item.label === label && item.id !== prior?.id)) bad('이미 등록된 사용자입니다.');
       place(state.Groups, {id: prior?.id ?? runtime.id(), label, active: input.active !== false});
       if (prior && input.active === false) {
         const groupUsers = new Set(state.Users.filter(user => user.groupId === prior.id).map(user => user.id));
@@ -352,7 +354,7 @@ function administer(state, action, input, runtime, {now, today, log, settings}) 
         }
       });
     }
-    log('사용 주체 설정'); return {};
+    log('사용자 설정'); return {};
   }
   if (action === 'issueCodes' || action === 'userAction') {
     const target = action === 'userAction' ? find(state.Users, input.id) : null;
@@ -368,7 +370,7 @@ function administer(state, action, input, runtime, {now, today, log, settings}) 
     const groupIds = target ? [target.groupId] : input.groupIds;
     const count = target ? 1 : integer(input.count ?? 1, 1, 10);
     const length = integer(input.length ?? settings.codeLength, 6, 12);
-    if (!Array.isArray(groupIds) || !groupIds.length || groupIds.length * count > 200 || groupIds.some(id => !find(state.Groups, id)?.active)) bad('운영 중인 사용 주체를 선택해 주세요. 한 번에 최대 200개를 발급할 수 있습니다.');
+    if (!Array.isArray(groupIds) || !groupIds.length || groupIds.length * count > 200 || groupIds.some(id => !find(state.Groups, id)?.active)) bad('운영 중인 사용자를 선택해 주세요. 한 번에 최대 200개를 발급할 수 있습니다.');
     const issued = [];
     const codeHashes = new Set(state.Users.map(user => user.codeHash));
     for (const groupId of new Set(groupIds)) for (let i = 0; i < count; i++) {
@@ -464,10 +466,10 @@ function verifyBackup(backup, installation) {
   }
   const config = data.Settings[0];
   if (data.Settings.length !== 1 || !config?.title || !Array.isArray(config.terms) || !config.policy || !Number.isInteger(config.afterStep) || config.afterStep < 10 || !Number.isInteger(config.afterStart) || !Number.isInteger(config.afterEnd) || config.afterStart < 0 || config.afterEnd > 1440 || config.afterStart >= config.afterEnd || !Number.isInteger(config.sessionDays) || config.sessionDays < 1 || config.sessionDays > 30 || !['public', 'school', 'workspace'].includes(config.access)) bad('백업의 학교 설정을 확인해 주세요.');
-  if (data.Rooms.some(item => typeof item.name !== 'string' || !Array.isArray(item.days)) || data.Groups.some(item => typeof item.label !== 'string') || data.Periods.some(item => typeof item.label !== 'string' || !Number.isInteger(item.start) || !Number.isInteger(item.end)) || data.SchoolCalendar.some(item => !isDate(item.start) || !isDate(item.end) || !Object.hasOwn(calendarTypes, item.type))) bad('백업의 특별실, 사용 주체, 교시 또는 일정을 확인해 주세요.');
+  if (data.Rooms.some(item => typeof item.name !== 'string' || !Array.isArray(item.days)) || data.Groups.some(item => typeof item.label !== 'string') || data.Periods.some(item => typeof item.label !== 'string' || !Number.isInteger(item.start) || !Number.isInteger(item.end)) || data.SchoolCalendar.some(item => !isDate(item.start) || !isDate(item.end) || !Object.hasOwn(calendarTypes, item.type))) bad('백업의 특별실, 사용자, 교시 또는 일정을 확인해 주세요.');
   const occupied = new Map();
   for (const record of data.Reservations) {
-    if (!isDate(record.date) || !Number.isInteger(record.start) || !Number.isInteger(record.end) || record.start < 0 || record.end > 1440 || record.start >= record.end || !['active', 'canceled'].includes(record.status) || !Object.hasOwn(kinds, record.kind) || !find(data.Rooms, record.roomId) || !find(data.Groups, record.groupId) || typeof record.purpose !== 'string') bad('백업에 잘못된 예약 행이 있습니다.');
+    if (!isDate(record.date) || !Number.isInteger(record.start) || !Number.isInteger(record.end) || record.start < 0 || record.end > 1440 || record.start >= record.end || !['active', 'canceled'].includes(record.status) || !Object.hasOwn(kinds, record.kind) || !find(data.Rooms, record.roomId) || (record.groupId !== '__admin__' && !find(data.Groups, record.groupId)) || typeof record.purpose !== 'string') bad('백업에 잘못된 예약 행이 있습니다.');
     if (record.status !== 'active') continue;
     const key = `${record.roomId}:${record.date}`;
     const items = occupied.get(key) ?? [];

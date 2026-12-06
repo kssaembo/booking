@@ -5,7 +5,7 @@ export const kinds = {regular: '일반 예약', fixed: '고정 수업', event: '
 export const calendarTypes = {holiday: '공휴일', vacation: '방학', closure: '휴업일·개교기념일', event: '학교 행사', excluded: '지정 제외일', restricted: '이용 제한'};
 export const roomIcons = {ball: '체육', layers: '다목적', spark: '미래형', flask: '과학', leaf: '예절', music: '음악', book: '도서', screen: '컴퓨터', art: '미술', room: '기타'};
 export const initialSettings = {
-  id: 'school', title: '특별실 예약', installation: 'school', access: 'public', year: '', terms: [],
+  id: 'school', title: '우리 학교 특별실 예약 서비스', installation: 'school', access: 'public', year: '', terms: [],
   afterStart: 880, afterEnd: 1060, afterStep: 60, codeLength: 6, sessionDays: 14, auditDays: 90,
   policy: {sameDay: true, weekends: false, advance: 90, maxMinutes: 180, maxDaily: 4, editBefore: 0, userBooking: true}
 };
