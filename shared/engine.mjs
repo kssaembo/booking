@@ -271,7 +271,7 @@ function cancelRecord(record, state, now, exceptions) {
 function makeBooking(input, admin, owner, previous, state, runtime, now) {
   const start = minuteValue(input.start), end = minuteValue(input.end);
   const groupId = admin ? input.groupId || previous?.groupId : owner.groupId;
-  if (!find(state.Groups, groupId)?.active) bad('사용자를 선택해 주세요.');
+  if (!(admin && groupId === '__admin__') && !find(state.Groups, groupId)?.active) bad('사용자를 선택해 주세요.');
   if (!Number.isInteger(start) || !Number.isInteger(end) || start >= end) bad('이용 시간을 확인해 주세요.');
   const kind = admin ? input.kind || previous?.kind || 'regular' : 'regular';
   if (!Object.hasOwn(kinds, kind)) bad('예약 유형을 확인해 주세요.');

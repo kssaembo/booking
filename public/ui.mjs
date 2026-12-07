@@ -40,7 +40,7 @@ export const checked = selected => selected ? 'checked' : '';
 export const pill = (label, color = '') => `<span class="pill ${color}">${esc(label)}</span>`;
 export const empty = message => `<div class="empty">${esc(message)}</div>`;
 export const values = form => Object.fromEntries(new FormData(form));
-export const button = (action, label, {glyph = '', attrs = '', className = ''} = {}) => `<button type="button" data-action="${action}" class="btn ${className}" ${attrs}>${glyph ? icon(glyph, 17) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+export const button = (action, label, {glyph = '', attrs = '', className = ''} = {}) => `<button type="button" data-action="${action}" class="btn ${className}" ${label && !attrs.includes('aria-label=') ? `aria-label="${esc(label)}" title="${esc(label)}"` : ''} ${attrs}>${glyph ? icon(glyph, 17) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
 export const input = (name, label, value = '', type = 'text', attrs = '') => `<label class="field"><span>${esc(label)}</span><input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
 export const select = (name, label, options, attrs = '') => `<label class="field"><span>${esc(label)}</span><select name="${name}" ${attrs}>${options}</select></label>`;
 export const toggle = (name, label, active) => `<label class="toggle"><input name="${name}" type="checkbox" ${checked(active)}> ${esc(label)}</label>`;

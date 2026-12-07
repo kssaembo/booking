@@ -20,6 +20,17 @@ function fixture() {
 const row = {room: 'r', kind: 'fixed', days: '월', start: '1교시', end: '1교시', group: 'g', purpose: '과학 수업', mode: 'weekly'};
 const booking = {asAdmin: true, roomId: 'r', groupId: 'g', kind: 'after', date, start: '14:40', end: '15:40', purpose: '방과후 수업'};
 
+test('등록 사용자에 관리자가 없어도 관리자 일괄 예약의 검증과 최종 반영이 가능하다',()=>{
+  const {run,state}=fixture();
+  const rows=[{...row,group:'관리자'}], options={from:date,to:date};
+  const preview=run('importPreview',{rows,options});
+  assert.equal(preview.errors.length,0);
+  assert.equal(preview.generated,1);
+  run('importCommit',{rows,options,stamp:preview.stamp,operation:randomUUID(),strategy:'strict'});
+  assert.equal(state.Reservations[0].groupId,'__admin__');
+  assert.equal(run('adminData',{from:date,to:date}).reservations[0].groupLabel,'관리자');
+});
+
 test('시간 경계가 이어지는 예약은 허용하고 실제 시간이 겹치면 거절한다', () => {
   const {run} = fixture();
   run('save', booking);

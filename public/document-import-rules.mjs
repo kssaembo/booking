@@ -3,6 +3,11 @@ const dateFormat = /^\d{4}-\d{2}-\d{2}$/;
 const normalize = value => String(value ?? '').normalize('NFKC').replace(/[\u2010-\u2014−]/g,'-');
 const label = value => normalize(value).trim().replace(/\s+/g,' ');
 const key = value => label(value).replace(/[ \t·.]/g,'').toLowerCase();
+const documentUser = (text, config) => {
+  const clean=key(text);
+  const found=config.groups.filter(group=>group.active&&group.id!=='__admin__'&&clean.includes(key(group.label))).sort((a,b)=>b.label.length-a.label.length)[0];
+  return found?.label || config.group || '관리자';
+};
 const toISO = (y,m,d) => {
   const digits = [String(y),String(m).padStart(2,'0'),String(d).padStart(2,'0')].join('-');
   if (!dateFormat.test(digits)) return '';
@@ -25,7 +30,7 @@ function roomMatcher(config) {
   const aliases = new Map();
   for (const line of String(config.aliases ?? '').split(/\r?\n/).map(s=>s.trim()).filter(Boolean)) {
     const [source,target,...extra] = line.split('=').map(s=>s.trim());
-    const targets = rooms.filter(room=>locationKey(room.name) === locationKey(target) || room.id === target);
+    const targets = target === '__skip__' ? [{id:'__skip__',name:'등록하지 않음'}] : rooms.filter(room=>locationKey(room.name) === locationKey(target) || room.id === target);
     if (!source || !target || extra.length || targets.length !== 1) throw new Error('장소 이름 연결을 확인하세요. 한 줄에 문서명 = 등록된 특별실명으로 입력합니다.');
     aliases.set(locationKey(source),{label:source,room:targets[0]});
   }
@@ -113,6 +118,7 @@ export function readFixed(items, config) {
         const heading=headingCell.text.split(/\r?\n/)[0].trim();
         const hits=matcher.find(roomTerms(heading));
         blocks++;
+        if(hits.some(room=>room.id==='__skip__')) continue;
         const rangeLabel=heading.replace(/\s+-\s+.*$/,'');
         const isShared=/\//.test(rangeLabel);
         if ((hits.length !== 1 || isShared) && !roomReview.has(heading)) {
@@ -190,11 +196,12 @@ export function readAfter(items, config) {
         const from=config.from||(grade?(dates[grade]||dates.from):dates.from);
         const title=dayNames[dayCell(day)-1]+'요일 · '+purpose;
         const hits=matcher.find([place]);
+        if(hits.some(room=>room.id==='__skip__')) continue;
         if(hits.length!==1||!times.length||!from||!to||from>to) {
           issues.push({place:title,reason:hits.length!==1?'특별실을 연결해 주세요.':!times.length?'수업 시작·종료 시각을 읽지 못했습니다.':'운영 기간을 확인해 주세요.',detail:place});
           continue;
         }
-        for(const time of times) rows.push(weekly(config,hits[0],'after',dayCell(day),time,config.group,purpose+(time.section?' '+time.section:''),{from,to}));
+        for(const time of times) rows.push(weekly(config,hits[0],'after',dayCell(day),time,documentUser(cell.text,config),purpose+(time.section?' '+time.section:''),{from,to}));
       }
     }
     if(dates.from&&dates.to) notes.push('문서의 방과후 운영 기간 '+dates.from+' ~ '+dates.to+'를 읽었습니다. 상단에서 날짜를 직접 입력하면 입력한 날짜를 적용합니다.');
@@ -211,6 +218,7 @@ export function readEvents(entries,config) {
     const desc=label(entry.description);
     if(!desc)continue;
     const hits=matcher.inText(desc+' '+label(entry.location));
+    if(hits.some(room=>room.id==='__skip__')) continue;
     if(!hits.length)continue;
     const place=(entry.date||'날짜 불명')+' · PDF '+entry.page+'쪽';
     const inBody=clockRanges(desc), inColumn=clockRanges(entry.time), byPeriod=periodRange(desc);
@@ -221,7 +229,7 @@ export function readEvents(entries,config) {
       issues.push({place,reason,detail:desc,room:hits.map(room=>room.name).join(', ')});
       continue;
     }
-    rows.push({room:hits[0].name,kind:'event',days:'',start:time.start,end:time.end,group:config.group,purpose:desc.slice(0,100),mode:'dates',from:entry.date,to:entry.date,dates:entry.date});
+    rows.push({room:hits[0].name,kind:'event',days:'',start:time.start,end:time.end,group:documentUser(desc,config),purpose:desc.slice(0,100),mode:'dates',from:entry.date,to:entry.date,dates:entry.date});
   }
   return {rows,issues,notes};
 }

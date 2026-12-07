@@ -62,11 +62,13 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     const draft = current.draft ??= newDraft();
     const options = draft.options;
     const preview = draft.preview;
+    const needsDocument = draft.mode === 'docs' && !draft.documentReport;
     const modes = {direct: '웹 표 입력', paste: '표 붙여넣기', file: '엑셀·CSV 파일', docs: '학교 문서 가져오기', weekly: '주간 시간표 붙여넣기'};
     const optional = (key, label, type = 'text') => input(key, label, options[key], type);
     return `<section class="admin-card import-card">
       <div class="section-heading"><h2>${draft.batchId ? '일괄 예약 수정' : '새 일괄 예약'}</h2><div class="button-row">${button('admin-template', 'CSV 양식', {attrs: targeted('csv')})}${button('admin-template', 'XLSX 양식', {attrs: targeted('xlsx')})}${draft.batchId ? button('admin-importReset', '새 작업') : ''}</div></div>
       <div class="step-line"><span class="active">1 기간·입력</span><span class="${preview ? 'active' : ''}">2 검증·미리보기</span><span class="${preview && !preview.errors.length ? 'active' : ''}">3 최종 등록</span></div>
+      <div class="import-review-actions"><span class="note">${needsDocument ? '먼저 원본 문서를 불러와 주세요.' : draft.documentReport?.issues.some(item=>/연결/.test(item.reason)) ? '먼저 아래에서 특별실 연결을 확인해 주세요.' : preview?.errors.length ? '아래 입력 오류를 수정한 뒤 다시 확인해 주세요.' : '예약 내용을 확인한 뒤 최종 반영합니다.'}</span>${button('admin-preview', '검증 미리보기', {glyph:'search',className:'primary review-ready',attrs:current.busy || needsDocument || !draft.rows.length || draft.documentReport?.issues.some(item=>/연결/.test(item.reason)) ? 'disabled' : ''})}</div>
       <form id="import-settings" class="inline-form">${optional('from', '공통 시작일', 'date')}${optional('to', '공통 종료일', 'date')}${select('termId', '학기', opt('', '직접 기간 지정') + current.data.settings.terms.filter(item => item.kind === 'term').map(item => opt(item.id, item.label, options.termId)).join(''))}${select('mode', '기본 반복 유형', Object.entries(recurrenceModes).map(([key, label]) => opt(key, label, options.mode)).join(''))}</form>
       <details class="exclusions"><summary>예약 유형별 제외일</summary>${Object.entries(kinds).map(([kind, label]) => `<div class="exclusion-line"><strong>${esc(label)}</strong>${Object.entries(exclusionNames).map(([key, value]) => `<label class="toggle"><input type="checkbox" name="exclude" data-kind="${kind}" value="${key}" ${checked(options.exclusions?.[kind]?.includes(key))} ${key === 'restricted' ? 'disabled' : ''}> ${esc(value)}</label>`).join('')}</div>`).join('')}</details>
       <div class="button-row import-modes">${Object.entries(modes).map(([key, label]) => button('admin-importMode', label, {attrs: targeted(key), className: draft.mode === key ? 'soft-selected' : ''})).join('')}</div>
@@ -76,7 +78,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
       ${draft.mode === 'file' ? '<label class="field file-upload"><span>XLSX 또는 CSV 파일</span><input id="import-file" type="file" accept=".csv,.xlsx"></label>' : ''}
       ${draft.mode === 'weekly' ? `<form id="weekly-form" class="stack"><div class="form-grid">${select('room', '특별실', activeOpts(current.data.rooms, 'name'), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, 'fixed')).join(''))}${select('group', '기본 사용자', bookingUserOpts(draft.document?.group), 'required')}</div><label class="field"><span>교시 × 월요일~금요일</span><textarea rows="5" name="paste" required placeholder="교시&#9;월&#9;화&#9;수&#9;목&#9;금"></textarea></label><p class="note">첫 열에 교시를 두고 월~금 순으로 붙여넣으세요. 각 셀에는 ‘수업명’ 또는 ‘사용자 | 수업명’을 입력할 수 있습니다.</p>${formError}<div class="button-row">${submit('예약 입력표로 변환')}</div></form>` : ''}
       <div class="table-wrap"><table class="data-table import-table"><thead><tr><th>행</th>${importHeaders.map(label => `<th>${label}</th>`).join('')}<th></th></tr></thead><tbody>${draft.rows.map(rowMarkup).join('')}</tbody></table></div>
-      <div class="button-row">${button('admin-importAdd', '행 추가', {glyph: 'plus'})}${button('admin-preview', '검증·미리보기', {glyph: 'search', className: 'primary', attrs: current.busy ? 'disabled' : ''})}</div>
+      <div class="button-row">${button('admin-importAdd', '행 추가', {glyph: 'plus'})}</div>
       <div aria-live="polite">${current.busy ? '<p class="note" role="status">서버에서 예약을 확인하고 있습니다.</p>' : ''}${preview ? previewMarkup(preview) : ''}</div></section>
       <section class="admin-card"><h2>일괄 등록 이력</h2>${batchTable(current.data.batches)}</section>`;
   }
@@ -86,17 +88,17 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
     const type=doc.type ?? 'fixed';
     const terms=current.data.settings.terms.filter(item=>item.kind==='term');
     return `<form id="booking-doc-form" class="stack" data-document-type="${esc(type)}">
-      <div class="form-grid">${select('type','문서 종류',Object.entries(typeList).map(([id,text])=>opt(id,text,type)).join(''))}${select('group','기본 사용자',bookingUserOpts(doc.group),'required')}</div>
+      <div class="form-grid">${select('type','문서 종류',Object.entries(typeList).map(([id,text])=>opt(id,text,type)).join(''))}${select('group','문서에 사용자가 없을 때',bookingUserOpts(doc.group).replace('>선택<','>관리자로 자동 지정<'))}</div>
       <div id="booking-doc-dates" class="form-grid">${select('term','저장된 학기',opt('','직접 지정 또는 문서 날짜',doc.term)+terms.map(item=>opt(item.id,item.label,doc.term)).join(''))}${input('from','적용 시작일',doc.from,'date')}${input('to','적용 종료일',doc.to,'date')}</div>
       <div id="booking-doc-month" class="form-grid">${input('month','PDF 기준 연월 (선택)',doc.month,'month')}</div>
-      <label class="field file-upload"><span>원본 문서</span><input id="booking-doc-file" name="document" type="file" accept=".hwp,.hwpx,.pdf" required></label>
+      <label class="field file-upload"><span>원본 문서${draft.documentFile ? ` · 현재 파일: ${esc(draft.documentFile.name)}` : ''}</span><input id="booking-doc-file" name="document" type="file" accept=".hwp,.hwpx,.pdf" ${draft.documentFile ? '' : 'required'}></label>
       <details ${doc.aliases ? 'open' : ''}><summary>문서의 장소 이름을 특별실과 직접 연결</summary><label class="field"><span>한 줄에 ‘문서의 장소 = 등록된 특별실’ 형식으로 입력</span><textarea name="aliases" rows="3" placeholder="도서관 = 도서실">${esc(doc.aliases)}</textarea></label></details>
       <p id="booking-doc-help" class="note"></p><p id="booking-doc-progress" class="note" aria-live="polite"></p>${formError}<div>${submit('문서에서 예약 불러오기')}</div></form>`;
   }
   function documentReportMarkup(result) {
     if (!result) return '';
     const matchable = result.issues.filter(item => /연결/.test(item.reason));
-    return `<section class="preview document-report"><h3>${esc(result.name)} 분석 결과</h3><p>예약 후보 ${result.count}개 · 확인할 항목 ${result.issues.length}개</p>${result.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')}${result.issues.length ? `<details open><summary>등록 전에 확인해 주세요</summary><div class="scroll-list">${result.issues.map(item=>`<div class="document-issue"><div><strong>${esc(item.place)}</strong><span>${esc(item.reason)}${item.detail ? `<br>${esc(item.detail)}` : ''}</span></div>${/연결/.test(item.reason) ? `<label class="field"><span>연결할 특별실</span><select data-room-match data-source="${esc(item.place)}">${roomOpts('', false)}</select></label>` : ''}</div>`).join('')}</div>${matchable.length ? `<div class="button-row">${button('admin-applyRoomMatches', '선택한 특별실로 다시 분석', {glyph: 'check', className: 'primary'})}</div>` : ''}</details>` : ''}</section>`;
+    return `<section class="preview document-report"><h3>${esc(result.name)} 분석 결과</h3><p>예약 후보 ${result.count}개 · 확인할 항목 ${result.issues.length}개</p>${result.notes.map(note=>`<p class="note">${esc(note)}</p>`).join('')}${result.issues.length ? `<details open><summary>등록 전에 확인해 주세요</summary><div class="scroll-list">${result.issues.map(item=>`<div class="document-issue"><div><strong>${esc(item.place)}</strong><span>${esc(item.reason)}${item.detail ? `<br>${esc(item.detail)}` : ''}</span></div>${/연결/.test(item.reason) ? `<label class="field"><span>연결할 특별실</span><select data-room-match data-source="${esc(item.place)}">${roomOpts('', false)}${opt('__skip__', '등록하지 않음')}</select></label>` : ''}</div>`).join('')}</div>${matchable.length ? `<div class="button-row">${button('admin-applyRoomMatches', '연결 확인', {glyph: 'check', className: 'primary'})}<span class="note">모든 장소를 연결하거나 ‘등록하지 않음’을 선택해 주세요.</span></div>` : ''}</details>` : '<p class="note">특별실 연결이 완료되었습니다. 위의 검증 미리보기를 눌러 주세요.</p>'}</section>`;
   }
   function rowMarkup(row, index) {
     const selectRow = (key, options) => `<select data-col="${key}" aria-label="${index + 1}행 ${importHeaders[fields.indexOf(key)]}">${options}</select>`;
@@ -112,7 +114,8 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
   }
   function previewMarkup(preview) {
     const rooms = current.data.rooms;
-    return `<section class="preview"><h3>생성 미리보기</h3><div class="preview-counts"><span>원본 <strong>${preview.source}행</strong></span><span>생성 <strong>${useCount(preview.generated)}</strong></span><span>일정 제외 <strong>${useCount(preview.excluded)}</strong></span><span>충돌 <strong>${useCount(preview.conflictCount)}</strong></span><span>입력 오류 <strong>${preview.errors.length}행</strong></span></div>
+    const ready=preview.generated && !preview.duplicateId && !preview.errors.length && !current.busy;
+    return `<section class="preview"><div class="section-heading"><h3>등록 전 최종 확인</h3>${button('admin-commit',preview.conflictCount ? '충돌 없는 예약 반영하기' : '예약 반영하기',{glyph:'check',className:'primary',attrs:targeted(preview.conflictCount?'skip':'strict')+(ready?'':' disabled')})}</div>${!ready ? '<p class="note">입력 오류를 해결하고 등록 가능한 예약이 있으면 반영 버튼이 활성화됩니다.</p>' : '<p class="note">아직 저장되지 않았습니다. 내용을 확인한 뒤 예약 반영하기를 눌러 주세요.</p>'}<div class="preview-counts"><span>원본 <strong>${preview.source}행</strong></span><span>생성 <strong>${useCount(preview.generated)}</strong></span><span>일정 제외 <strong>${useCount(preview.excluded)}</strong></span><span>충돌 <strong>${useCount(preview.conflictCount)}</strong></span><span>입력 오류 <strong>${preview.errors.length}행</strong></span></div>
       <p class="note">${Object.entries(preview.counts).map(([id, count]) => `${esc(byId(rooms, id)?.name)} ${useCount(count)}`).join(' · ')}</p>
       ${preview.duplicateId ? '<p class="form-error">같은 예약 규칙이 이미 등록되어 있습니다.</p>' : ''}
       ${preview.errors.length ? `<ul class="error-list">${preview.errors.map(item => `<li>${item.row}행 · ${esc(item.message)}</li>`).join('')}</ul>` : ''}
@@ -199,7 +202,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           const [label, purpose] = value.split('|').map(part => part.trim());
           const period = String(row[0] ?? '').trim();
           const range = period.split(/\s*[~–-]\s*/);
-          result.push({room, kind, group: purpose ? label : group, purpose: purpose || label, start: range[0], end: range[1] || range[0], days: ['월','화','수','목','금'][index]});
+          result.push({room, kind, group: purpose ? label : group || '관리자', purpose: purpose || label, start: range[0], end: range[1] || range[0], days: ['월','화','수','목','금'][index]});
         });
       });
       if (!result.length || result.length > 500) throw new Error('시간표에서 1~500개의 수업 칸을 확인해 주세요.');
@@ -228,8 +231,7 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
         const draft=current.draft;
         const scope=current.data.settings.terms.find(t=>t.id===data.term);
         const progress=$('#booking-doc-progress',documentForm);
-        const group=data.group==='__admin__'?{id:'__admin__',label:'관리자',active:true}:current.data.groups.find(g=>g.active&&g.id===data.group);
-        if(!group)throw new Error('기본 사용자를 먼저 선택해 주세요.');
+        const group=current.data.groups.find(g=>g.active&&g.id===data.group) || {id:'__admin__',label:'관리자',active:true};
         const config={rooms:current.data.rooms,groups:[...current.data.groups,{id:'__admin__',label:'관리자',active:true}],group:group.label,aliases:data.aliases,from:data.from||scope?.start,to:data.to||scope?.end};
         progress.textContent='원본 문서를 읽는 중입니다.';
         try {
@@ -238,18 +240,20 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
           if(data.type==='event'){
             const {extractSchoolPdf}=await import('./school-calendar-pdf.mjs');
             const pdf=await extractSchoolPdf(file,data.month,message=>{progress.textContent=message;});
+            draft.documentSource=pdf.entries;
             result=rules.readEvents(pdf.entries,config);
             result.notes.unshift(pdf.month+' 학교 일정 · 이미지 인식 '+pdf.scanned+'쪽');
             for(const page of pdf.unread)result.issues.push({place:'PDF '+page+'쪽',reason:'일정 표 구조를 찾지 못했습니다.'});
           }else{
             const {readHangul}=await import('./hangul-tables.mjs');
             const items=await readHangul(file);
+            draft.documentSource=items;
             result=(data.type==='fixed'?rules.readFixed:rules.readAfter)(items,config);
           }
           if(current.page!=='imports'||current.draft!==draft||!documentForm.isConnected)return;
           if(result.rows.length>500)throw new Error('예약 후보가 500행을 넘었습니다. 원본을 기간 또는 특별실별로 나누어 주세요.');
           const {type,from,to,term,month,aliases}=data;
-          draft.document={type,from,to,term,month,aliases,group:group.id};
+          draft.document={type,from:from||scope?.start,to:to||scope?.end,term,month,aliases,group:group.id};
           draft.documentFile=file;
           const report={name:file.name,count:result.rows.length,issues:result.issues,notes:result.notes};
           if(!result.rows.length){ draft.documentReport=report; draft.rows=[]; draft.preview=null; draw(); return; }
@@ -421,13 +425,22 @@ export async function mountAdmin({bookingPanel, detailPanel, today, onSignOut}) 
         case 'admin-importAdd': readImportSettings(); if (current.draft.rows.length >= 500) throw new Error('최대 500행을 입력할 수 있습니다.'); current.draft.rows.push(newRow()); current.draft.preview = null; draw(); break;
         case 'admin-importRemove': readImportSettings(); current.draft.rows.splice(Number(id), 1); current.draft.preview = null; draw(); break;
         case 'admin-applyRoomMatches': {
-          const mappings = $$('[data-room-match]', base).filter(item => item.value).map(item => `${item.dataset.source} = ${item.value}`);
-          if (!mappings.length) throw new Error('연결할 특별실을 하나 이상 선택해 주세요.');
+          const choices = $$('[data-room-match]', base);
+          if (choices.some(item => !item.value)) throw new Error('모든 장소에 특별실 또는 ‘등록하지 않음’을 선택해 주세요.');
+          const mappings = choices.map(item => {
+            const issue=current.draft.documentReport.issues.find(issue=>issue.place===item.dataset.source);
+            const source=current.draft.document.type==='after' ? issue.detail : item.dataset.source;
+            return `${source} = ${item.value}`;
+          });
           current.draft.document ??= {};
           const existing = String(current.draft.document.aliases || '').split(/\r?\n/).filter(Boolean);
           current.draft.document.aliases = [...new Set([...existing, ...mappings])].join('\n');
-          current.draft.mode = 'docs'; current.draft.documentReport = null; draw();
-          setTimeout(() => $('#booking-doc-form', base)?.requestSubmit(), 0);
+          const draft=current.draft, doc=draft.document;
+          const rules=await import('./document-import-rules.mjs');
+          const config={rooms:current.data.rooms,groups:current.data.groups,group:current.data.groups.find(g=>g.id===doc.group)?.label||'관리자',aliases:doc.aliases,from:doc.from,to:doc.to};
+          const result=(doc.type==='event'?rules.readEvents:doc.type==='after'?rules.readAfter:rules.readFixed)(draft.documentSource,config);
+          setRows(result.rows,{name:draft.documentFile.name,count:result.rows.length,issues:result.issues,notes:result.notes});
+          notify('특별실 연결을 확인했습니다. 검증 미리보기로 진행해 주세요.');
           break;
         }
         case 'admin-dropPreview': current.draft.preview = null; draw(); break;

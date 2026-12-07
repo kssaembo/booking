@@ -61,7 +61,7 @@ function renderHeader() {
     <button class="brand" type="button" data-action="home"><span class="brand-mark">${icon('building', 23)}</span><span>${esc(title)}</span></button>
     ${data.demo ? '<span class="demo-badge" title="테스트 데이터">데모</span>' : ''}
     <span class="header-date">${icon('clock', 16)} ${dayFull(data.today)} · ${minuteText(data.minute)}</span>
-    ${data.canSee ? `<span class="header-user">${icon('user', 16)} ${esc(data.group || '사용자 확인 필요')}</span>` : ''}
+    ${data.canSee ? `<button type="button" data-action="identity" class="header-user" aria-label="${esc(data.group || '사용자 확인 필요')}" title="${esc(data.group || '사용자 확인 필요')}">${icon('user', 18)} <span>${esc(data.group || '사용자 확인 필요')}</span></button>` : ''}
     ${view.admin ? button('leaveAdmin', '시간표로 돌아가기', {glyph: 'grid', className: 'admin-link'}) : ''}</div>`;
 }
 
@@ -117,6 +117,7 @@ function render() {
     return;
   }
   const priorScroll = $('.timetable-scroll')?.scrollLeft ?? 0;
+  if (window.matchMedia('(max-width: 850px)').matches) view.range = 'day';
   const {rooms, today, reservations, periods, minute} = view.data;
   const currentRoom = roomBy(view.room);
   const livePeriod = periods.find(item => item.start <= minute && item.end > minute);
@@ -136,7 +137,7 @@ function render() {
       }).join('')}</div></section>
       <section class="board ${view.density === 'compact' ? 'compact' : ''}" aria-label="특별실 시간표"><div class="section-title schedule-heading"><div><span class="eyebrow">Weekly Schedule</span><h2>${esc(currentRoom?.name || '전체 특별실')} 시간표</h2>${currentRoom?.description ? `<p>${esc(currentRoom.description)}</p>` : ''}</div><div class="segmented"><button type="button" data-action="range" data-id="day" class="${view.range === 'day' ? 'active' : ''}">일간</button><button type="button" data-action="range" data-id="week" class="${view.range === 'week' ? 'active' : ''}">주간</button></div></div>
         <div class="board-tools"><div class="date-control">${button('previous', '', {glyph: 'left', attrs: `aria-label="이전 ${view.range === 'week' ? '주' : '날짜'}"`})}<label class="date-picker">${icon('calendar', 19)}<strong>${view.range === 'week' ? rangeLabel : dayFull(view.day)}</strong><input id="choose-day" type="date" value="${view.day}" aria-label="날짜 직접 선택"></label>${button('next', '', {glyph: 'right', attrs: `aria-label="다음 ${view.range === 'week' ? '주' : '날짜'}"`})}${button('today', view.range === 'week' ? '이번 주' : '오늘', {className: 'today-btn'})}${button('calendar', '달력', {glyph: 'calendar', className: 'mobile-calendar-button'})}</div><div class="schedule-options"><label class="filter-control">${icon('list', 17)}<select id="schedule-filter" aria-label="시간표 표시 방식">${opt('all', '모든 일정', view.filter)}${opt('muted', '빈 시간 강조', view.filter)}${opt('free', '빈 시간만 보기', view.filter)}</select></label>${button('density', view.density === 'compact' ? '상세 보기' : '간략 보기', {glyph: view.density === 'compact' ? 'list' : 'grid', className: 'density-btn'})}</div></div>
-        <div class="date-strip" aria-label="이번 주 날짜 선택">${Array.from({length: 7}, (_, index) => { const date = addDays(start, index); return `<button data-action="day" data-date="${date}" type="button" class="date-tile ${date === view.day ? 'active' : ''} ${date === today ? 'today' : ''}"><span>${days[weekday(date)]}</span><strong>${shortDate(date)}</strong>${date === today ? '<i></i>' : ''}</button>`; }).join('')}</div>
+        ${view.range === 'week' ? `<div class="date-strip" aria-label="이번 주 날짜 선택">${Array.from({length: 5}, (_, index) => { const date = addDays(start, index); return `<button data-action="day" data-date="${date}" type="button" class="date-tile ${date === view.day ? 'active' : ''} ${date === today ? 'today' : ''}"><span>${days[weekday(date)]}</span><strong>${shortDate(date)}</strong>${date === today ? '<i></i>' : ''}</button>`; }).join('')}</div>` : ''}
         ${rooms.length ? timetable(currentRoom) : empty('아직 등록된 특별실이 없습니다. 관리자 화면에서 특별실을 추가해 주세요.')}
         <div class="legend"><span><i class="legend-key free"></i>${icon('plus', 12)} 예약 가능</span>${Object.entries(kinds).map(([type, label]) => `<span><i class="legend-key ${type}"></i>${icon(type === 'fixed' ? 'pin' : type === 'event' ? 'flag' : type === 'after' ? 'sun' : 'calendar', 12)}${label}</span>`).join('')}<span><i class="legend-key blocked"></i>${icon('ban', 12)} 이용 제한</span></div></section>
     </div><aside class="dashboard-side">${calendarMarkup()}${dailyOverview(rooms)}</aside></div>${dockMarkup()}</div>`;
@@ -206,7 +207,8 @@ function timetable(currentRoom) {
       return `<div class="mobile-slot"><span><strong>${esc(slot.label)}</strong>${timeRange(slot.start, slot.end)}</span>${slotButton(room, view.day, slot, roomBlock(room, view.day, slot.start, slot.end, {policy}, calendar))}</div>`;
     }).join('')}${!currentRoom ? button('room', '주간 시간표', {glyph: 'arrow', attrs: attr('id', room.id), className: 'mobile-detail-link'}) : ''}</div>` : ''}</article>`;
   }).join('')}</div>`;
-  return desktop + mobile;
+  const overview = !currentRoom && view.range === 'week' ? `<div class="timetable-scroll"><table class="timetable week-overview"><thead><tr><th class="slot-head">시간대</th>${visibleDays.map(date=>`<th class="${date===today?'selected-day':''}">${days[weekday(date)]} · ${shortDate(date)}</th>`).join('')}</tr></thead><tbody>${slots.map(slot=>`<tr><th class="slot-head"><strong>${esc(slot.label)}</strong><small>${timeRange(slot.start,slot.end)}</small></th>${visibleDays.map(date=>`<td>${rooms.map(room=>{const hits=reservations.filter(item=>item.roomId===room.id&&item.date===date&&overlaps(item,slot));return `<div class="week-room-slot"><button type="button" class="week-room-name" data-action="room" data-id="${esc(room.id)}">${esc(room.name)}</button>${hits.length?hits.map(item=>reservationButton(item)).join(''):slotButton(room,date,slot,roomBlock(room,date,slot.start,slot.end,{policy},calendar))}</div>`;}).join('')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : desktop;
+  return overview + mobile;
 }
 function slotAttrs(room, date, slot) { return `${attr('room', room.id)} ${attr('date', date)} ${attr('start', slot.start)} ${attr('end', slot.end)}`; }
 function slotStatus(date, slot, restriction) {
@@ -263,7 +265,7 @@ function bookingPanel(seed, {admin = false, adminData, done} = {}) {
     <div class="form-grid">${select('roomId', '특별실', rooms.map(room => opt(room.id, room.name, roomId)).join(''), 'required')}${input('date', '이용 날짜', situation, 'date', 'required')}</div>
     <div class="form-grid">${input('start', '시작 시각', minuteText(start), 'time', 'required')}${input('end', '종료 시각', minuteText(end), 'time', 'required')}</div>
     <div class="period-shortcuts">${(view.data.periods || []).filter(slot => slot.kind !== 'break').map(slot => `<button type="button" class="btn small" data-action="period-shortcut" ${attr('start', slot.start)} ${attr('end', slot.end)}>${esc(slot.label)}</button>`).join('')}</div>
-    ${admin ? `<div class="form-grid">${select('groupId', '사용자', opt('', '선택', '') + adminData.groups.filter(item => item.active).map(item => opt(item.id, item.label, seed.groupId)).join(''), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, seed.kind || 'fixed')).join(''))}</div>` : `<div class="identity-note">${icon('user', 17)} <span>사용자</span><strong>${esc(view.data.group)}</strong></div>`}
+    ${admin ? `<div class="form-grid">${select('groupId', '사용자', opt('__admin__', '관리자', seed.groupId || '__admin__') + adminData.groups.filter(item => item.active).map(item => opt(item.id, item.label, seed.groupId)).join(''), 'required')}${select('kind', '예약 유형', Object.entries(kinds).map(([key, label]) => opt(key, label, seed.kind || 'fixed')).join(''))}</div>` : `<div class="identity-note">${icon('user', 17)} <span>사용자</span><strong>${esc(view.data.group)}</strong></div>`}
     ${input('purpose', '이용 목적·수업명', seed.purpose, 'text', 'required maxlength="100" placeholder="예: 체육 수업"')}
     <p class="note">학생이나 교직원의 이름, 연락처 등 개인정보는 입력하지 마세요.</p>
     ${admin && old?.recurring ? select('scope', '반복 예약 수정 범위', opt('one', '이 날짜만', 'one') + opt('future', '이 회차 이후') + opt('all', '전체 회차')) : ''}
@@ -402,4 +404,5 @@ function background() {
 }
 document.addEventListener('visibilitychange', background);
 setInterval(background, 30000);
+window.matchMedia('(max-width: 850px)').addEventListener('change', () => { if (view.data && !view.admin) render(); });
 await refresh({initial: true});

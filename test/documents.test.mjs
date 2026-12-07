@@ -7,6 +7,19 @@ const cell = (row,col,text,colSpan=1,rowSpan=1)=>({row,col,text,colSpan,rowSpan}
 const rooms = ['과학실 2','체육관','컴퓨터실','도서실','다목적실','활동실','맞춤형교실1'].map(name=>({id:name,name,active:true}));
 const config = {rooms,groups:[{id:'g',label:'6학년 4반',active:true}],group:'학교 수업',from:'2026-03-02',to:'2026-07-20'};
 
+test('연결에서 등록하지 않음을 선택한 장소는 후보와 확인 목록에서 제외한다',()=>{
+  const slots=['월','화','수','목','금'].map((day,i)=>cell(1,i+1,day));
+  const items=[{cells:[cell(0,0,'미등록실',6),...slots,cell(2,0,'1'),cell(2,1,'6-4')]}];
+  const unresolved=readFixed(items,config);
+  assert.equal(unresolved.issues.length,1);
+  const skipped=readFixed(items,{...config,aliases:'미등록실 = __skip__'});
+  assert.equal(skipped.rows.length,0);
+  assert.equal(skipped.issues.length,0);
+  const matched=readFixed(items,{...config,aliases:'미등록실 = 체육관'});
+  assert.equal(matched.rows[0].room,'체육관');
+  assert.equal(matched.rows[0].group,'6학년 4반');
+});
+
 test('교과전담은 병합된 요일 칸과 동시에 사용하는 두 학급을 하나의 예약으로 읽는다',()=>{
   const slots=['월','화','수','목','금'].map((day,i)=>cell(1,i*2+1,day,2));
   const {rows,issues}=readFixed([{cells:[cell(0,0,'체육관(두 반 동시)',11),...slots,cell(2,0,'1'),cell(2,1,'6-4'),cell(2,2,'4-2'),cell(2,3,'6-4',2),cell(2,7,'5-4/6-4',2)]}],config);
@@ -47,4 +60,20 @@ test('학교 일정 PDF의 쪽이 바뀌어도 병합된 날짜를 이어서 읽
   [35,85].forEach(y=>line(second,y,121));
   const b=extractCalendarPage([word('행사 C',235,49)],{data:second,width,height},state,2);
   assert.equal(b.entries[0].date,'2026-12-03');
+});
+
+test('문서에서 확인된 등록 사용자를 우선하고 없으면 관리자로 지정한다',()=>{
+  const make=description=>({description,time:'09:00~09:40',date:'2026-12-08',page:1,confidence:95});
+  const result=readEvents([make('6학년 4반 수업 (다목적실)'),make('전체 행사 (체육관)')],{...config,group:'관리자'});
+  assert.deepEqual(result.rows.map(row=>row.group),['6학년 4반','관리자']);
+});
+
+test('방과후 문서의 제외할 장소는 다시 파일을 읽지 않고 연결 결과에 반영된다',()=>{
+  const days=['월','화','수','목','금'].map((day,i)=>cell(0,i+2,day));
+  const items=[{cells:[...days,cell(1,2,'과학 (2층 과학실)'),cell(2,2,'14:00~15:00')]}];
+  const pending=readAfter(items,config);
+  assert.equal(pending.issues[0].detail,'2층 과학실');
+  const result=readAfter(items,{...config,aliases:'2층 과학실 = __skip__'});
+  assert.equal(result.rows.length,0);
+  assert.equal(result.issues.length,0);
 });
